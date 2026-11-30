@@ -5,7 +5,7 @@
  */
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { setCorsHeaders } from '../lib/cors';
+import { setCorsHeaders } from '../_lib/cors';
 
 const CACHE_TTL_MS = 10 * 60 * 1000; // 10 min
 const cache = new Map<string, { data: unknown; expires: number }>();

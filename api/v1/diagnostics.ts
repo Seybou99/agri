@@ -5,9 +5,9 @@
  */
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { setCorsHeaders } from '../lib/cors';
-import { getSupabase, isSupabaseConfigured } from '../lib/supabase';
-import type { Diagnostic } from '../types/db';
+import { setCorsHeaders } from '../_lib/cors';
+import { getSupabase, isSupabaseConfigured } from '../_lib/supabase';
+import type { Diagnostic } from '../_types/db';
 
 const store = new Map<string, Diagnostic>();
 

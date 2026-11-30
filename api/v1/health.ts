@@ -3,7 +3,7 @@
  */
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { setCorsHeaders, handleOptions } from '../lib/cors';
+import { setCorsHeaders, handleOptions } from '../_lib/cors';
 
 export default async function handler(
   req: VercelRequest,

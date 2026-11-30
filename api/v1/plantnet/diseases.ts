@@ -3,8 +3,8 @@
  */
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { setCorsHeaders } from '../../lib/cors';
-import { handlePlantDiseaseIdentify } from '../../lib/plantDiseaseIdentify';
+import { setCorsHeaders } from '../../_lib/cors';
+import { handlePlantDiseaseIdentify } from '../../_lib/plantDiseaseIdentify';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   setCorsHeaders(res);

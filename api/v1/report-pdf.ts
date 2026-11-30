@@ -5,7 +5,7 @@
  */
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { setCorsHeaders } from '../lib/cors';
+import { setCorsHeaders } from '../_lib/cors';
 
 // Types pour le body (alignés avec l'app)
 interface ParcelData {

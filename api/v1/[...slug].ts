@@ -6,7 +6,7 @@
  */
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { setCorsHeaders } from '../lib/cors';
+import { setCorsHeaders } from '../_lib/cors';
 import {
   CULTURES,
   CALENDAR,
@@ -14,8 +14,8 @@ import {
   ICONS,
   filterCultures,
   getCultureById,
-} from '../data/cultures';
-import { handlePlantDiseaseIdentify } from '../lib/plantDiseaseIdentify';
+} from '../_data/cultures';
+import { handlePlantDiseaseIdentify } from '../_lib/plantDiseaseIdentify';
 
 function simpleScore(
   solType: string | undefined,
