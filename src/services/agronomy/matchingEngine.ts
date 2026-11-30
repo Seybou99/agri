@@ -86,6 +86,25 @@ export function calculateSuitabilityScore(
 }
 
 /**
+ * Pour chaque texture de sol, les préférences de culture qu'elle satisfait.
+ * Règle à faire valider par un agronome.
+ */
+const TEXTURE_FAMILIES: Record<string, string[]> = {
+  'sableux': ['sableux'],
+  'sable limoneux': ['sableux', 'limono-sableux'],
+  'limono-sableux': ['limono-sableux'],
+  'limoneux': ['limoneux'],
+  'limon fin': ['limoneux'],
+  'limon très fin': ['limoneux'],
+  'limon argilo-sableux': ['limoneux', 'limono-sableux'],
+  'limon argileux': ['limoneux', 'argileux'],
+  'limon argileux fin': ['limoneux', 'argileux'],
+  'argileux sableux': ['argileux'],
+  'argileux limoneux': ['argileux'],
+  'argileux': ['argileux'],
+};
+
+/**
  * Calcule le score du sol (0-10)
  */
 function calculateSoilScore(
@@ -108,10 +127,8 @@ function calculateSoilScore(
   }
   
   // Vérifier la texture
-  const preferredTextures = plant.soil.preferredTexture.split('-');
-  const soilTextureMatches = preferredTextures.some(t => 
-    soil.texture.toLowerCase().includes(t.toLowerCase())
-  );
+  const families = TEXTURE_FAMILIES[soil.texture.toLowerCase()] ?? [soil.texture.toLowerCase()];
+  const soilTextureMatches = families.includes(plant.soil.preferredTexture);
   
   if (!soilTextureMatches) {
     score -= 2;

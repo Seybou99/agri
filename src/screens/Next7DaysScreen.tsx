@@ -109,8 +109,8 @@ export const Next7DaysScreen: React.FC = () => {
     );
   }
 
-  const tomorrowForecast = forecasts[0];
-  const otherDays = forecasts.slice(1);
+  const tomorrowForecast = forecasts.find((f) => f.day === 'Demain');
+  const otherDays = forecasts.filter((f) => f.day !== 'Demain' && f.day !== "Aujourd'hui");
 
   return (
     <View style={styles.container}>
@@ -121,7 +121,7 @@ export const Next7DaysScreen: React.FC = () => {
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
           <Text style={styles.backIcon}>←</Text>
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>7 prochains jours</Text>
+        <Text style={styles.headerTitle}>Prochains jours</Text>
         <TouchableOpacity 
           style={styles.menuButton}
           onPress={() => navigation.navigate('Forecast', {

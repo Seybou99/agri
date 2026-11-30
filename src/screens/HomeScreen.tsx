@@ -9,29 +9,26 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  SafeAreaView,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
-import { colors, spacing, typography } from '@theme';
+import { spacing, typography } from '@theme';
+import { classicColors as colors } from '../theme/classicColors';
 import type { RootStackParamList } from '@navigation/AppNavigator';
 import { useAuth } from '@hooks/useAuth';
 import { useLastReport } from '@hooks/useLastReport';
 import { triggerHaptic } from '@utils/haptics';
 import { LastReportCard, HomeWeatherPreview, ServiceGrid, FeaturedSlider } from '@components/home';
-import { TAB_BAR_HEIGHT, TAB_BAR_MARGIN_BOTTOM } from '@navigation/styles/tabNavigatorStyles';
+import { useTabBarSpace } from '@navigation/useTabBarSpace';
 
 export const HomeScreen: React.FC = () => {
   const tabNav = useNavigation();
   const stackNav = tabNav.getParent() as NativeStackNavigationProp<RootStackParamList> | undefined;
   const { userProfile } = useAuth();
   const { report, loading: reportLoading } = useLastReport();
-  const insets = useSafeAreaInsets();
-
-  const TAB_BAR_TOTAL_HEIGHT = TAB_BAR_HEIGHT + TAB_BAR_MARGIN_BOTTOM + 30;
-  const bottomPadding = Math.max(TAB_BAR_TOTAL_HEIGHT, insets.bottom + TAB_BAR_TOTAL_HEIGHT);
+  const bottomPadding = useTabBarSpace();
 
   const handleNewDiagnostic = () => {
     triggerHaptic();
@@ -65,7 +62,7 @@ export const HomeScreen: React.FC = () => {
   const displayName = userProfile?.displayName?.split(' ')[0] || 'Agriculteur';
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       <View style={styles.topHeader}>
         <View style={styles.topHeaderContent}>
           <Text style={styles.title}>SeneGundo</Text>

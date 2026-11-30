@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, FlatList } from 'react-native';
 import type { AcademyGuide } from '@models/AcademyGuide';
 import { colors, spacing, typography } from '@theme';
+import { useTabBarSpace } from '@navigation/useTabBarSpace';
 import { GuideCard } from './GuideCard';
 
 interface GuideListProps {
@@ -9,6 +10,7 @@ interface GuideListProps {
 }
 
 export const GuideList: React.FC<GuideListProps> = ({ guides }) => {
+  const tabSpace = useTabBarSpace();
   if (guides.length === 0) {
     return (
       <View style={styles.empty}>
@@ -26,7 +28,7 @@ export const GuideList: React.FC<GuideListProps> = ({ guides }) => {
       data={guides}
       keyExtractor={(item) => item.id}
       renderItem={({ item }) => <GuideCard guide={item} />}
-      contentContainerStyle={styles.list}
+      contentContainerStyle={[styles.list, { paddingBottom: tabSpace + spacing.lg }]}
       showsVerticalScrollIndicator={false}
     />
   );

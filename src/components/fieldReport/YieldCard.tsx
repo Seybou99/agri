@@ -44,13 +44,15 @@ export const YieldCard: React.FC<YieldCardProps> = ({
         <Text style={styles.yield}>{data.yieldKgHa}</Text>
       </View>
     </View>
-    <TouchableOpacity
-      onPress={onAction}
-      style={styles.actionBtn}
-      activeOpacity={0.8}
-    >
-      <Text style={styles.actionIcon}>↗</Text>
-    </TouchableOpacity>
+    {onAction ? (
+      <TouchableOpacity
+        onPress={onAction}
+        style={styles.actionBtn}
+        activeOpacity={0.8}
+      >
+        <Text style={styles.actionIcon}>↗</Text>
+      </TouchableOpacity>
+    ) : null}
   </View>
 );
 

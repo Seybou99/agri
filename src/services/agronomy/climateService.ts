@@ -23,6 +23,15 @@ const DEFAULT_CLIMATE: ClimateData = {
   degreeDays: 2000,
 };
 
+/** Vrai si NASA POWER n'a pas répondu : les chiffres affichés sont alors des estimations. */
+export function isDefaultClimateData(climate: ClimateData): boolean {
+  return (
+    climate.annualRainfall === DEFAULT_CLIMATE.annualRainfall &&
+    climate.averageTemperature === DEFAULT_CLIMATE.averageTemperature &&
+    climate.degreeDays === DEFAULT_CLIMATE.degreeDays
+  );
+}
+
 /**
  * Récupère les données climatiques pour une coordonnée donnée.
  * Utilise l'API NASA POWER Temporal Daily (community=AG).
@@ -65,36 +74,29 @@ export async function fetchClimateData(lat: number, lng: number): Promise<Climat
     const tempMinValues = Object.values(tempMin) as number[];
     const tempAvgValues = Object.values(tempAvg) as number[];
 
-    const FILL = -999;
+    const FILL = -999; // valeur NASA « pas de mesure » : à exclure de tous les calculs
     const TEMP_MIN_VALID = -50;
     const TEMP_MAX_VALID = 60;
-    const validPrecip = precipValues
-      .map((v) => Number(v))
-      .filter((n) => !Number.isNaN(n) && n !== FILL && n >= 0);
-    const totalPrecip = validPrecip.reduce((s, v) => s + v, 0);
-    const years = Math.max(1, Math.floor(validPrecip.length / 365));
+    const isTemp = (n: number) =>
+      Number.isFinite(n) && n !== FILL && n >= TEMP_MIN_VALID && n <= TEMP_MAX_VALID;
+    const isRain = (n: number) => Number.isFinite(n) && n !== FILL && n >= 0;
+
+    const validPrecip = precipValues.map(Number).filter(isRain);
+    const validAvg = tempAvgValues.map(Number).filter(isTemp);
+    const validMin = tempMinValues.map(Number).filter(isTemp);
+    const validMax = tempMaxValues.map(Number).filter(isTemp);
+
+    // Sans mesure exploitable, on le signale par les valeurs de secours
+    if (!validPrecip.length || !validAvg.length) return DEFAULT_CLIMATE;
+
+    // Moyenne par jour × durée d'une année (la période ne compte pas des années entières)
     const annualRainfall =
-      validPrecip.length > 0 ? Math.round(totalPrecip / years) : DEFAULT_CLIMATE.annualRainfall;
-    const avgTemp =
-      tempAvgValues.length ?
-        tempAvgValues.reduce((s, v) => s + (Number(v) || 0), 0) / tempAvgValues.length
-      : DEFAULT_CLIMATE.averageTemperature;
-    const validMin = tempMinValues
-      .map((v) => Number(v))
-      .filter((n) => !Number.isNaN(n) && n !== FILL && n >= TEMP_MIN_VALID && n <= TEMP_MAX_VALID);
-    const validMax = tempMaxValues
-      .map((v) => Number(v))
-      .filter((n) => !Number.isNaN(n) && n !== FILL && n >= TEMP_MIN_VALID && n <= TEMP_MAX_VALID);
+      (validPrecip.reduce((s, v) => s + v, 0) / validPrecip.length) * 365.25;
+    const avgTemp = validAvg.reduce((s, v) => s + v, 0) / validAvg.length;
     const minTemp = validMin.length ? Math.min(...validMin) : DEFAULT_CLIMATE.temperatureRange.min;
     const maxTemp = validMax.length ? Math.max(...validMax) : DEFAULT_CLIMATE.temperatureRange.max;
-
-    const precipNums = precipValues.map((v) => {
-      const n = Number(v);
-      if (Number.isNaN(n) || n === FILL || n < 0) return 0;
-      return n;
-    });
-    const monthlyRainfall = precipNums.length ? calculateMonthlyAverage(precipNums) : DEFAULT_CLIMATE.monthlyRainfall;
-    const degreeDays = tempAvgValues.length ? calculateDegreeDays(tempAvgValues.map((v) => Number(v) || 0), 10) : DEFAULT_CLIMATE.degreeDays;
+    const monthlyRainfall = calculateMonthlyRainfall(precipitation as Record<string, number>);
+    const degreeDays = calculateDegreeDays(validAvg, 10);
 
     return {
       annualRainfall: Math.round(annualRainfall),
@@ -113,24 +115,23 @@ export async function fetchClimateData(lat: number, lng: number): Promise<Climat
 }
 
 /**
- * Calcule la moyenne mensuelle de pluviométrie
+ * Pluie moyenne de chaque mois (mm par mois), janvier en premier.
+ * Les clés NASA sont des dates AAAAMMJJ : chaque jour est rangé dans son vrai mois.
  */
-function calculateMonthlyAverage(dailyValues: number[]): number[] {
-  const monthly: number[] = new Array(12).fill(0);
-  const daysPerMonth = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-  
-  let dayIndex = 0;
-  for (let month = 0; month < 12; month++) {
-    let monthTotal = 0;
-    const days = daysPerMonth[month];
-    for (let day = 0; day < days && dayIndex < dailyValues.length; day++) {
-      monthTotal += dailyValues[dayIndex] || 0;
-      dayIndex++;
-    }
-    monthly[month] = Math.round(monthTotal / days);
+function calculateMonthlyRainfall(daily: Record<string, number>): number[] {
+  const daysPerMonth = [31, 28.25, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  const sum = new Array(12).fill(0);
+  const count = new Array(12).fill(0);
+
+  for (const [date, raw] of Object.entries(daily)) {
+    const value = Number(raw);
+    const month = Number(date.slice(4, 6)) - 1;
+    if (month < 0 || month > 11 || !Number.isFinite(value) || value < 0) continue;
+    sum[month] += value;
+    count[month] += 1;
   }
-  
-  return monthly;
+
+  return sum.map((total, m) => (count[m] ? Math.round((total / count[m]) * daysPerMonth[m]) : 0));
 }
 
 /**

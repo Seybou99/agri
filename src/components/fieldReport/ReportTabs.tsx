@@ -26,7 +26,11 @@ export const ReportTabs: React.FC<ReportTabsProps> = ({ active, onSelect }) => (
           style={[styles.tab, isActive && styles.tabActive]}
           activeOpacity={0.8}
         >
-          <Text style={[styles.tabText, isActive && styles.tabTextActive]}>
+          <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          style={[styles.tabText, isActive && styles.tabTextActive]}
+        >
             {tab}
           </Text>
         </TouchableOpacity>
@@ -43,8 +47,9 @@ const styles = StyleSheet.create({
   },
   tab: {
     flex: 1,
+    minHeight: 44,
     paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.sm,
+    paddingHorizontal: 2,
     borderRadius: 12,
     backgroundColor: colors.white,
     alignItems: 'center',
@@ -57,7 +62,7 @@ const styles = StyleSheet.create({
     borderColor: colors.primaryDark,
   },
   tabText: {
-    fontSize: typography.caption.fontSize,
+    fontSize: typography.bodySmall.fontSize,
     fontWeight: '600',
     color: colors.text.secondary,
   },

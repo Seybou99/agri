@@ -5,7 +5,8 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import type { ComponentProps } from 'react';
-import { colors, spacing } from '@theme';
+import { spacing } from '@theme';
+import { classicColors as colors } from '../../theme/classicColors';
 import { useNavigation } from '@react-navigation/native';
 import type { AppNavigationProp } from '@navigation/AppNavigator';
 
@@ -102,7 +103,8 @@ export const ServiceGrid: React.FC = () => {
       iconVariant: 'onOrange',
       iconColor: colors.white,
       mciIcon: 'paw',
-      onPress: () => navigation.navigate('MainTabs', { screen: 'Academy' }),
+      onPress: () =>
+        navigation.navigate('MainTabs', { screen: 'Marketplace', params: { initialRayon: 'ELEVAGE' } }),
     },
     {
       id: 'shop',

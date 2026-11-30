@@ -4,10 +4,10 @@ import { loadLastReport, type LastReportSnapshot } from '@services/lastReportSto
 
 export function useLastReport() {
   const [report, setReport] = useState<LastReportSnapshot | null>(null);
+  // Vrai au premier chargement seulement : au retour sur l'écran, l'ancienne valeur reste affichée.
   const [loading, setLoading] = useState(true);
 
   const refresh = useCallback(async () => {
-    setLoading(true);
     const data = await loadLastReport();
     setReport(data);
     setLoading(false);

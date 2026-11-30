@@ -1,472 +1,297 @@
 /**
- * WeatherHomeScreen - Écran principal "Today"
- * Design exact selon le code fourni par l'utilisateur
+ * WeatherHomeScreen — Météo agricole, design cohérent avec l'app
  */
-
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
-  TouchableOpacity,
-  StatusBar,
   ActivityIndicator,
+  RefreshControl,
 } from 'react-native';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
-import { LinearGradient } from 'expo-linear-gradient';
 import * as Location from 'expo-location';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { colors, radius, spacing } from '@theme';
+import { Button, Icon, PressableScale, ScreenHeader, weatherIconName } from '@components/common';
+import { useAuth } from '@hooks/useAuth';
 import {
   fetchCurrentWeather,
   fetchHourlyForecast,
+  fetch7DayForecast,
   fetchAirQuality,
 } from '@services/weather/weatherService';
-import { useAuth } from '@hooks/useAuth';
-import { colors } from '@theme';
-import type { CurrentWeather, HourlyForecast, AirQuality } from '../types/weather';
+import type { CurrentWeather, HourlyForecast, DailyForecast, AirQuality } from '../types/weather';
 import type { AppNavigationProp, RootStackParamList } from '@navigation/AppNavigator';
 
 type WeatherHomeRouteProp = RouteProp<RootStackParamList, 'WeatherHome'>;
 
-// Mapper les codes OpenWeather vers des emojis
-const getWeatherEmoji = (iconCode: string): string => {
-  if (iconCode.includes('01')) return '☀️';
-  if (iconCode.includes('02')) return '🌤️';
-  if (iconCode.includes('03')) return '☁️';
-  if (iconCode.includes('04')) return '☁️';
-  if (iconCode.includes('09')) return '🌧️';
-  if (iconCode.includes('10')) return '🌦️';
-  if (iconCode.includes('11')) return '⛈️';
-  if (iconCode.includes('13')) return '❄️';
-  if (iconCode.includes('50')) return '🌫️';
-  return '🌤️';
+// ── Utilitaires ───────────────────────────────────────────────────────────────
+
+const aqiColor = (level: AirQuality['level']) => {
+  switch (level) {
+    case 'good':               return '#2E7D32';
+    case 'moderate':           return '#7A8B1E';
+    case 'unhealthy-sensitive':return '#B7791F';
+    case 'unhealthy':          return '#D84315';
+    case 'hazardous':          return '#8E1B1B';
+    default:                   return colors.primary;
+  }
 };
+
+const aqiLabel = (level: AirQuality['level']) => {
+  switch (level) {
+    case 'good':               return 'Bonne';
+    case 'moderate':           return 'Correcte';
+    case 'unhealthy-sensitive':return 'Moyenne';
+    case 'unhealthy':          return 'Mauvaise';
+    case 'hazardous':          return 'Très mauvaise';
+    default:                   return '—';
+  }
+};
+
+const Stat: React.FC<{ label: string; value: string }> = ({ label, value }) => (
+  <View style={styles.stat}>
+    <Text style={styles.statVal} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
+    <Text style={styles.statLbl}>{label}</Text>
+  </View>
+);
+
+// ── Composant principal ───────────────────────────────────────────────────────
 
 export const WeatherHomeScreen: React.FC = () => {
   const navigation = useNavigation<AppNavigationProp>();
-  const route = useRoute<WeatherHomeRouteProp>();
+  const route      = useRoute<WeatherHomeRouteProp>();
   const { userProfile } = useAuth();
+
   const { lat, lng, locationName } = route.params || {};
-  
-  const [location, setLocation] = useState<{ lat: number; lng: number; name: string }>({
-    lat: lat || -33.8688,
-    lng: lng || 151.2093,
-    name: locationName || 'Sydney',
-  });
-  const [weather, setWeather] = useState<CurrentWeather | null>(null);
-  const [hourlyForecast, setHourlyForecast] = useState<HourlyForecast[]>([]);
-  const [airQuality, setAirQuality] = useState<AirQuality | null>(null);
-  const [loading, setLoading] = useState(true);
 
+  const [loc, setLoc] = useState({ lat: lat || 12.6392, lng: lng || -8.0029, name: locationName || 'Bamako' });
+  const [weather,  setWeather]  = useState<CurrentWeather | null>(null);
+  const [hourly,   setHourly]   = useState<HourlyForecast[]>([]);
+  const [daily,    setDaily]    = useState<DailyForecast[]>([]);
+  const [airQ,     setAirQ]     = useState<AirQuality | null>(null);
+  const [loading,  setLoading]  = useState(true);
+  const [refresh,  setRefresh]  = useState(false);
+  const [expanded, setExpanded] = useState<number | null>(null); // index du jour dépliable
+
+  // Localisation auto si pas de params
   useEffect(() => {
-    const getLocation = async () => {
-      if (lat && lng) {
-        setLocation({ lat, lng, name: locationName || 'Location' });
-        return;
-      }
-
-      if (userProfile?.location) {
-        setLocation({
-          lat: userProfile.location.lat,
-          lng: userProfile.location.lng,
-          name: 'Your Location',
-        });
-        return;
-      }
-
-      try {
-        const { status } = await Location.requestForegroundPermissionsAsync();
-        if (status === 'granted') {
-          const currentLocation = await Location.getCurrentPositionAsync({});
-          setLocation({
-            lat: currentLocation.coords.latitude,
-            lng: currentLocation.coords.longitude,
-            name: 'Current Location',
-          });
-        }
-      } catch (error) {
-        console.error('Erreur localisation:', error);
-      }
-    };
-
-    getLocation();
+    if (lat && lng) { setLoc({ lat, lng, name: locationName || 'Position' }); return; }
+    if (userProfile?.location) {
+      setLoc({ lat: userProfile.location.lat, lng: userProfile.location.lng, name: 'Ma zone' });
+      return;
+    }
+    Location.requestForegroundPermissionsAsync().then(({ status }) => {
+      if (status !== 'granted') return;
+      Location.getCurrentPositionAsync({}).then((p) => {
+        setLoc({ lat: p.coords.latitude, lng: p.coords.longitude, name: 'Position actuelle' });
+      }).catch(() => {});
+    }).catch(() => {});
   }, [lat, lng, locationName, userProfile]);
 
+  const load = useCallback(async () => {
+    try {
+      const [w, h, d, a] = await Promise.all([
+        fetchCurrentWeather(loc.lat, loc.lng),
+        fetchHourlyForecast(loc.lat, loc.lng),
+        fetch7DayForecast(loc.lat, loc.lng),
+        fetchAirQuality(loc.lat, loc.lng),
+      ]);
+      // En cas d'échec, les dernières données réelles restent affichées
+      if (w) setWeather(w);
+      if (h.length) setHourly(h);
+      if (d.length) setDaily(d);
+      if (a) setAirQ(a);
+    } catch {}
+  }, [loc]);
+
+  const retry = useCallback(() => {
+    setLoading(true);
+    load().finally(() => setLoading(false));
+  }, [load]);
+
   useEffect(() => {
-    const loadWeather = async () => {
-      setLoading(true);
-      try {
-        const [currentData, hourlyData, airQualityData] = await Promise.all([
-          fetchCurrentWeather(location.lat, location.lng),
-          fetchHourlyForecast(location.lat, location.lng),
-          fetchAirQuality(location.lat, location.lng),
-        ]);
+    // Nouveau lieu : ne pas garder la météo de l'ancien
+    setWeather(null);
+    setHourly([]);
+    setDaily([]);
+    setAirQ(null);
+    setLoading(true);
+    load().finally(() => setLoading(false));
+  }, [load]);
 
-        if (currentData) setWeather(currentData);
-        if (hourlyData) setHourlyForecast(hourlyData);
-        if (airQualityData) setAirQuality(airQualityData);
-      } catch (error) {
-        console.error('Erreur chargement météo:', error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    loadWeather();
-  }, [location]);
+  const onRefresh = useCallback(async () => {
+    setRefresh(true);
+    await load();
+    setRefresh(false);
+  }, [load]);
 
-  if (loading) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#60A5FA" />
-      </View>
-    );
-  }
+  // ── Rendu ──────────────────────────────────────────────────────────────────
 
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="light-content" />
-      
-      <ScrollView 
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
-      >
-        {/* Carte principale météo */}
-        <LinearGradient
-          colors={[colors.primaryLight, colors.primary]}
-          style={styles.mainCard}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 0, y: 1 }}
-        >
-          {/* Header avec icônes */}
-          <View style={styles.header}>
-            <TouchableOpacity 
-              style={styles.iconButton}
-              onPress={() => navigation.goBack()}
-            >
-              <Text style={styles.iconText}>←</Text>
-            </TouchableOpacity>
-            <TouchableOpacity 
-              style={styles.iconButton}
-              onPress={() => navigation.navigate('Profile')}
-            >
-              <Text style={styles.iconText}>👤</Text>
-            </TouchableOpacity>
-          </View>
+    <SafeAreaView style={styles.root}>
+      <ScreenHeader onBack={() => navigation.goBack()} title={loc.name.split(',')[0]} />
 
-          {/* Ville et condition */}
-          <Text style={styles.cityName}>{location.name}</Text>
-          <Text style={styles.condition}>{weather?.description || 'Mostly Sunny'}</Text>
-
-          {/* Température principale */}
-          <Text style={styles.mainTemp}>{weather?.temp || 24}°</Text>
-
-          {/* Grande icône météo */}
-          <View style={styles.weatherIconContainer}>
-            <Text style={styles.weatherIconLarge}>
-              {getWeatherEmoji(weather?.icon || '02d')}
-            </Text>
-          </View>
-
-          {/* Indicateurs (Vent, Humidité, Visibilité) */}
-          <View style={styles.indicators}>
-            <View style={styles.indicator}>
-              <Text style={styles.indicatorIcon}>💨</Text>
-              <Text style={styles.indicatorValue}>{weather?.windSpeed || 9}km/h</Text>
-              <Text style={styles.indicatorLabel}>Vent</Text>
-            </View>
-            <View style={styles.indicator}>
-              <Text style={styles.indicatorIcon}>💧</Text>
-              <Text style={styles.indicatorValue}>{weather?.humidity || 25}%</Text>
-              <Text style={styles.indicatorLabel}>Humidité</Text>
-            </View>
-            <View style={styles.indicator}>
-              <Text style={styles.indicatorIcon}>👁️</Text>
-              <Text style={styles.indicatorValue}>{weather?.visibility || 1.7}km</Text>
-              <Text style={styles.indicatorLabel}>Visibilité</Text>
-            </View>
-          </View>
-        </LinearGradient>
-
-        {/* Section Aujourd'hui avec prévisions horaires */}
-        <View style={styles.todaySection}>
-          <View style={styles.todayHeader}>
-            <Text style={styles.todayTitle}>Aujourd'hui</Text>
-            <TouchableOpacity 
-              onPress={() => navigation.navigate('Next7Days', {
-                lat: location.lat,
-                lng: location.lng,
-                locationName: location.name,
-              })}
-            >
-              <Text style={styles.next7DaysLink}>7 prochains jours ›</Text>
-            </TouchableOpacity>
-          </View>
-
-          <ScrollView 
-            horizontal 
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.hourlyScroll}
-          >
-            {hourlyForecast.map((forecast, index) => (
-              <View 
-                key={index} 
-                style={[
-                  styles.hourlyCard,
-                  forecast.isNow && styles.hourlyCardHighlighted
-                ]}
-              >
-                <Text style={[
-                  styles.hourlyTime,
-                  forecast.isNow && styles.hourlyTimeHighlighted
-                ]}>
-                  {forecast.time}
-                </Text>
-                <Text style={styles.hourlyIcon}>
-                  {getWeatherEmoji(forecast.icon)}
-                </Text>
-                <Text style={[
-                  styles.hourlyTemp,
-                  forecast.isNow && styles.hourlyTempHighlighted
-                ]}>
-                  {forecast.temp}°
-                </Text>
-              </View>
-            ))}
-          </ScrollView>
+      {/* Squelette au premier chargement seulement : ensuite l'ancienne météo reste affichée */}
+      {loading && !weather ? (
+        <View style={styles.skeletons} accessibilityLabel="Chargement de la météo">
+          <View style={[styles.skeleton, { height: 220 }]} />
+          <View style={[styles.skeleton, { height: 100 }]} />
+          <View style={[styles.skeleton, { height: 220 }]} />
         </View>
-
-        {/* Section Qualité de l'air */}
-        {airQuality && (
-          <View style={styles.airQualitySection}>
-            <View style={styles.airQualityHeader}>
-              <Text style={styles.airQualityTitle}>Qualité de l'air</Text>
-              <TouchableOpacity>
-                <Text style={styles.viewReportLink}>Voir le rapport ›</Text>
-              </TouchableOpacity>
+      ) : !weather ? (
+        <View style={styles.unavailable}>
+          <Icon name="cloud" size={56} color={colors.text.secondary} />
+          <Text style={styles.unavailableText}>La météo n'a pas pu être chargée.</Text>
+          <Button title="Réessayer" onPress={retry} />
+        </View>
+      ) : (
+        <ScrollView
+          contentContainerStyle={styles.content}
+          showsVerticalScrollIndicator={false}
+          refreshControl={<RefreshControl refreshing={refresh} onRefresh={onRefresh} colors={[colors.primary]} />}
+        >
+          <View style={styles.now}>
+            <View style={styles.nowTop}>
+              <View style={styles.flex}>
+                <Text style={styles.nowTemp}>{weather.temp}°</Text>
+                <Text style={styles.nowDesc}>{weather.description}</Text>
+                <Text style={styles.nowFeels}>Ressenti {weather.feelsLike}°</Text>
+              </View>
+              <Icon name={weatherIconName(weather.icon)} size={88} color={colors.accent} strokeWidth={1.5} />
             </View>
-
-            <View style={styles.airQualityCard}>
-              <View style={styles.airQualityCircle}>
-                <Text style={styles.airQualityIndex}>{airQuality.score}</Text>
-              </View>
-              <View style={styles.airQualityInfo}>
-                <Text style={styles.airQualityLevel}>{airQuality.mainPollutant}</Text>
-                <Text style={styles.airQualityDescription}>
-                  {airQuality.description}
-                </Text>
-                <Text style={styles.airQualityDetails}>{airQuality.concentration}</Text>
-              </View>
+            <View style={styles.stats}>
+              <Stat label="Vent" value={`${weather.windSpeed} km/h`} />
+              <Stat label="Humidité" value={`${weather.humidity} %`} />
+              <Stat label="Visibilité" value={`${weather.visibility} km`} />
             </View>
           </View>
-        )}
-      </ScrollView>
-    </View>
+
+          {hourly.length > 0 && (
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Prochaines 24 heures</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hourlyRow}>
+                {hourly.map((h, i) => (
+                  <View key={i} style={styles.hour}>
+                    <Text style={styles.hourTime}>{h.time}</Text>
+                    <Icon name={weatherIconName(h.icon)} size={28} color={colors.warning} />
+                    <Text style={styles.hourTemp}>{h.temp}°</Text>
+                  </View>
+                ))}
+              </ScrollView>
+            </View>
+          )}
+
+          {daily.length > 0 && (
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Les prochains jours</Text>
+              <View style={styles.card}>
+                {daily.map((d, i) => (
+                  <View key={i} style={i > 0 && styles.dayBorder}>
+                    <PressableScale
+                      style={styles.dayRow}
+                      scaleTo={0.98}
+                      onPress={() => setExpanded(expanded === i ? null : i)}
+                      accessibilityState={{ expanded: expanded === i }}
+                    >
+                      <Text style={styles.dayName} numberOfLines={1}>{d.day}</Text>
+                      <Icon name={weatherIconName(d.icon)} size={26} color={colors.warning} />
+                      <Text style={styles.dayTemps}>
+                        <Text style={styles.dayMax}>{d.tempMax}°</Text>  {d.tempMin}°
+                      </Text>
+                      <Icon name={expanded === i ? 'close' : 'down'} size={18} color={colors.text.secondary} />
+                    </PressableScale>
+
+                    {expanded === i && (
+                      <View style={styles.dayDetail}>
+                        <Text style={styles.dayDesc}>{d.description}</Text>
+                        <View style={styles.stats}>
+                          <Stat label="Vent" value={`${d.windSpeed} km/h`} />
+                          <Stat label="Humidité" value={`${d.humidity} %`} />
+                          <Stat label="Visibilité" value={`${d.visibility} km`} />
+                        </View>
+                      </View>
+                    )}
+                  </View>
+                ))}
+              </View>
+            </View>
+          )}
+
+          {airQ && (
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Qualité de l'air</Text>
+              <View style={[styles.card, styles.aqiCard]}>
+                <View style={[styles.aqiCircle, { borderColor: aqiColor(airQ.level) }]}>
+                  <Text style={styles.aqiScore}>{airQ.score}/5</Text>
+                </View>
+                <View style={styles.flex}>
+                  <Text style={styles.aqiTitle}>{aqiLabel(airQ.level)}</Text>
+                  <Text style={styles.aqiText}>{airQ.description}</Text>
+                  <Text style={styles.aqiText}>
+                    {airQ.mainPollutant} · {airQ.concentration}
+                  </Text>
+                </View>
+              </View>
+            </View>
+          )}
+        </ScrollView>
+      )}
+    </SafeAreaView>
   );
 };
 
+// ── Styles ────────────────────────────────────────────────────────────────────
+
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
+  root: { flex: 1, backgroundColor: colors.background },
+  flex: { flex: 1 },
+  content: { paddingHorizontal: spacing.md, paddingBottom: spacing.xl, gap: spacing.lg },
+  skeletons: { paddingHorizontal: spacing.md, gap: spacing.md },
+  skeleton: { borderRadius: radius.xl, backgroundColor: colors.gray[200] },
+  unavailable: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md, padding: spacing.xl },
+  unavailableText: { fontSize: 16, color: colors.text.secondary, textAlign: 'center' },
+
+  now: { padding: spacing.lg, borderRadius: radius.xl, backgroundColor: colors.primary, gap: spacing.md },
+  nowTop: { flexDirection: 'row', alignItems: 'center' },
+  nowTemp: { fontSize: 64, fontWeight: '700', letterSpacing: -2, color: colors.white },
+  nowDesc: { fontSize: 18, fontWeight: '600', color: colors.white, textTransform: 'capitalize' },
+  nowFeels: { fontSize: 15, color: '#D5E5DA' },
+
+  stats: { flexDirection: 'row', gap: spacing.sm },
+  stat: { flex: 1, alignItems: 'center', padding: spacing.sm, borderRadius: radius.sm, backgroundColor: colors.white },
+  statVal: { fontSize: 15, fontWeight: '700', color: colors.text.primary },
+  statLbl: { fontSize: 12, color: colors.text.secondary },
+
+  section: { gap: spacing.sm },
+  sectionTitle: { fontSize: 20, fontWeight: '700', color: colors.text.primary },
+  card: { borderRadius: radius.lg, backgroundColor: colors.white, overflow: 'hidden' },
+
+  hourlyRow: { gap: spacing.sm },
+  hour: {
+    width: 76,
     alignItems: 'center',
-    backgroundColor: colors.background,
-  },
-  scrollContent: {
-    padding: 20,
-    paddingBottom: 40,
-  },
-  mainCard: {
-    borderRadius: 24,
-    padding: 18,
-    marginTop: 30,
-    marginBottom: 20,
-    minHeight: 280,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-  },
-  iconButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.25)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  iconText: {
-    fontSize: 18,
-    color: colors.white,
-  },
-  cityName: {
-    fontSize: 22,
-    fontWeight: '600',
-    color: colors.white,
-    textAlign: 'center',
-    marginBottom: 2,
-  },
-  condition: {
-    fontSize: 14,
-    color: 'rgba(255,255,255,0.9)',
-    textAlign: 'center',
-    marginBottom: 8,
-  },
-  mainTemp: {
-    fontSize: 56,
-    fontWeight: '200',
-    color: colors.white,
-    textAlign: 'center',
-    letterSpacing: -2,
-  },
-  weatherIconContainer: {
-    alignItems: 'center',
-    marginVertical: 8,
-  },
-  weatherIconLarge: {
-    fontSize: 64,
-  },
-  indicators: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    marginTop: 12,
-  },
-  indicator: {
-    alignItems: 'center',
-  },
-  indicatorIcon: {
-    fontSize: 24,
-    marginBottom: 8,
-  },
-  indicatorValue: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: colors.white,
-    marginBottom: 4,
-  },
-  indicatorLabel: {
-    fontSize: 13,
-    color: colors.white,
-  },
-  todaySection: {
-    marginBottom: 24,
-  },
-  todayHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  todayTitle: {
-    fontSize: 20,
-    fontWeight: '600',
-    color: colors.text.primary,
-  },
-  next7DaysLink: {
-    fontSize: 14,
-    color: colors.primary,
-    fontWeight: '500',
-  },
-  hourlyScroll: {
-    gap: 12,
-  },
-  hourlyCard: {
+    gap: spacing.sm,
+    paddingVertical: spacing.md,
+    borderRadius: radius.md,
     backgroundColor: colors.white,
-    borderRadius: 20,
-    padding: 16,
-    alignItems: 'center',
-    width: 80,
-    borderWidth: 1,
-    borderColor: colors.gray[200],
   },
-  hourlyCardHighlighted: {
-    backgroundColor: colors.primaryLight,
-    borderColor: colors.primary,
-  },
-  hourlyTime: {
-    fontSize: 13,
-    color: colors.text.secondary,
-    marginBottom: 12,
-  },
-  hourlyTimeHighlighted: {
-    color: colors.primaryDark,
-  },
-  hourlyIcon: {
-    fontSize: 32,
-    marginBottom: 12,
-  },
-  hourlyTemp: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: colors.text.primary,
-  },
-  hourlyTempHighlighted: {
-    color: colors.primaryDark,
-  },
-  airQualitySection: {
-    marginBottom: 24,
-  },
-  airQualityHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  airQualityTitle: {
-    fontSize: 20,
-    fontWeight: '600',
-    color: colors.text.primary,
-  },
-  viewReportLink: {
-    fontSize: 14,
-    color: colors.primary,
-    fontWeight: '500',
-  },
-  airQualityCard: {
-    backgroundColor: colors.white,
-    borderRadius: 20,
-    padding: 20,
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.gray[200],
-  },
-  airQualityCircle: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    borderWidth: 3,
-    borderColor: colors.primary,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 16,
-  },
-  airQualityIndex: {
-    fontSize: 28,
-    fontWeight: '700',
-    color: colors.primaryDark,
-  },
-  airQualityInfo: {
-    flex: 1,
-  },
-  airQualityLevel: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: colors.text.primary,
-    marginBottom: 4,
-  },
-  airQualityDescription: {
-    fontSize: 13,
-    color: colors.text.secondary,
-    marginBottom: 4,
-    lineHeight: 18,
-  },
-  airQualityDetails: {
-    fontSize: 12,
-    color: colors.text.secondary,
-  },
+  hourTime: { fontSize: 13, color: colors.text.secondary },
+  hourTemp: { fontSize: 17, fontWeight: '700', color: colors.text.primary },
+
+  dayBorder: { borderTopWidth: 1, borderTopColor: colors.gray[200] },
+  dayRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56, paddingHorizontal: spacing.md },
+  dayName: { flex: 1, fontSize: 16, fontWeight: '600', color: colors.text.primary },
+  dayTemps: { fontSize: 15, color: colors.text.secondary },
+  dayMax: { fontSize: 17, fontWeight: '700', color: colors.text.primary },
+  dayDetail: { gap: spacing.sm, padding: spacing.md, backgroundColor: colors.tint },
+  dayDesc: { fontSize: 15, color: colors.text.primary, textTransform: 'capitalize' },
+
+  aqiCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md },
+  aqiCircle: { width: 68, height: 68, borderRadius: 34, borderWidth: 5, alignItems: 'center', justifyContent: 'center' },
+  aqiScore: { fontSize: 20, fontWeight: '700', color: colors.text.primary },
+  aqiTitle: { fontSize: 17, fontWeight: '700', color: colors.text.primary },
+  aqiText: { fontSize: 13, lineHeight: 18, color: colors.text.secondary },
 });

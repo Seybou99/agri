@@ -1,0 +1,46 @@
+{
+  "project_info": {
+    "project_number": "842426421557",
+    "project_id": "agriculture-b70c9",
+    "storage_bucket": "agriculture-b70c9.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:842426421557:android:1331943da1f12ec7a7bc7c",
+        "android_client_info": {
+          "package_name": "com.senegundo.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "842426421557-9v670aqnn0dtbddb32ck700sqrmqhnf5.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBPuWrG9O8Q9YDSOgh_upfZoQxMrMmu6aA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "842426421557-9v670aqnn0dtbddb32ck700sqrmqhnf5.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "842426421557-qc3qgn7pktekheqfinqp7ti7nknjvmt5.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.senegundo.app"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

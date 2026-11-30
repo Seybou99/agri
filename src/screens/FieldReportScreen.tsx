@@ -1,17 +1,14 @@
 import React, { useState, useCallback, useMemo, useEffect } from 'react';
-import { View, StyleSheet, ScrollView, ActivityIndicator, Text, TouchableOpacity, Alert, Platform } from 'react-native';
+import { View, StyleSheet, ScrollView, ActivityIndicator, Text, Alert } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
-import { colors, spacing, typography } from '@theme';
+import { colors, radius, spacing } from '@theme';
+import { Button, Icon, PressableScale, ScreenHeader } from '@components/common';
 import type { AppNavigationProp } from '@navigation/AppNavigator';
 import {
-  ParcelCard,
   ReportTabs,
-  KPICard,
-  YieldCard,
   GrowthChart,
   NotesSection,
 } from '@components/fieldReport';
@@ -27,12 +24,14 @@ import { loadOfflineReport } from '@services/offlineReportCache';
 import { useDiagnosticReport } from '@hooks/useDiagnosticReport';
 import type { ApiRecommendationRow } from '@models/ParcelHistory';
 import { isDefaultSoilData, type SoilData } from '@services/agronomy/soilService';
+import { isDefaultClimateData } from '@services/agronomy/climateService';
 import { useRecommendationsFromApi } from '../hooks/useRecommendationsFromApi';
 import { useProfitabilityFromApi } from '../hooks/useProfitabilityFromApi';
 import { useCalendarGuideData } from '../hooks/useCalendarGuideData';
 import { useAgroData } from '../hooks/useAgroData';
 import { API_URL } from 'react-native-dotenv';
 import { triggerHaptic } from '@utils/haptics';
+import { getVerdict } from '@utils/verdict';
 
 const MOCK_PARCEL_DEFAULT = {
   name: 'Parcelle oignon',
@@ -178,6 +177,7 @@ export const FieldReportScreen: React.FC = () => {
   const [activeTab, setActiveTab] = useState<ReportTabId>('Résumé');
   const [growthPeriod, setGrowthPeriod] = useState<GrowthPeriod>('M');
   const [exportingPdf, setExportingPdf] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
 
   const lat = params?.lat;
   const lng = params?.lng;
@@ -213,7 +213,6 @@ export const FieldReportScreen: React.FC = () => {
       name: params?.locationName ?? 'Ma parcelle',
       id: params?.parcelId ?? 'ML-xxx',
       culture,
-      stage: 'Bulbaison',
       surfaceHa: params?.surface ?? MOCK_PARCEL_DEFAULT.surfaceHa,
     };
   }, [params?.parcelId, params?.locationName, params?.surface, crops]);
@@ -375,368 +374,307 @@ export const FieldReportScreen: React.FC = () => {
   );
 
   const insets = useSafeAreaInsets();
-  const finishBarPadding = Math.max(insets.bottom, spacing.md);
-  const scrollBottomPad = 72 + finishBarPadding;
   const hasCoords = lat != null && lng != null && Number.isFinite(lat) && Number.isFinite(lng);
-  const showOverview = activeTab === 'Résumé';
-  const showOverviewContent = showOverview && !loading && (!hasCoords || !error);
+  // Des données déjà là (cache ou chargement précédent) restent affichées pendant l'actualisation
+  const ready = soil != null || (!loading && (!hasCoords || !error));
+  const showOverviewContent = activeTab === 'Résumé' && ready;
+
+  // Les cultures choisies, de la mieux adaptée à la moins adaptée
+  const ranked = crops
+    .filter((key) => matchingByCrop[key])
+    .sort((a, b) => matchingByCrop[b].score - matchingByCrop[a].score);
+  const bestKey = ranked[0];
+  const best = bestKey ? getVerdict(matchingByCrop[bestKey].score) : null;
+  const cropName = (key: string) => PLANTS_REQUIREMENTS[key]?.name ?? key;
+  const kpi = (id: string) => kpis.find((k) => k.id === id)?.value ?? '—';
+
+  const facts = [
+    { label: 'Récolte', value: yieldData.expectedHarvest.replace(/^Récolte /, '') },
+    { label: 'Rendement estimé', value: yieldData.yieldKgHa.split(' • ').join('\n') },
+    { label: 'Pluie', value: climate ? `${Math.round(climate.annualRainfall)} mm par an` : '—' },
+    { label: 'Sol', value: kpi('texture') },
+  ];
+
+  const details = [
+    { label: 'pH', value: kpi('ph') },
+    { label: 'Composition', value: kpi('composition') },
+    { label: 'Matière organique', value: kpi('organic') },
+    { label: 'Température', value: kpi('temp') },
+    { label: 'Humidité', value: kpi('moisture') },
+  ];
+
+  const renderRows = (rows: { label: string; value: string }[]) => (
+    <View style={styles.card}>
+      {rows.map((row, i) => (
+        <View key={row.label} style={[styles.row, i > 0 && styles.rowBorder]}>
+          <Text style={styles.rowLabel}>{row.label}</Text>
+          <Text style={styles.rowValue}>{row.value}</Text>
+        </View>
+      ))}
+    </View>
+  );
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingTop: insets.top }]}>
+      <ScreenHeader
+        onBack={handleBack}
+        title={parcel.name.split(',')[0]}
+        right={
+          <PressableScale style={styles.done} onPress={handleFinish} accessibilityLabel="Terminer et retourner à l'accueil">
+            <Text style={styles.doneText}>Terminer</Text>
+          </PressableScale>
+        }
+      />
+
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={[
-          styles.content,
-          { paddingTop: spacing.lg + insets.top, paddingBottom: scrollBottomPad },
-        ]}
+        contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
-        <ParcelCard
-          data={parcel}
-          onBack={handleBack}
-          onFinish={handleFinish}
-        />
         <ReportTabs active={activeTab} onSelect={setActiveTab} />
 
         {fromCache && !loading && (
-          <View style={styles.cacheBanner}>
-            <Text style={styles.cacheBannerText}>
-              Mode hors ligne — rapport et recommandations enregistrés sur l&apos;appareil
-            </Text>
-          </View>
+          <Text style={styles.notice}>Hors ligne : rapport enregistré sur le téléphone</Text>
         )}
 
         {error && hasCoords && (
           <View style={styles.errorBox}>
             <Text style={styles.errorText}>{error}</Text>
-            <TouchableOpacity style={styles.retryBtn} onPress={refetch}>
-              <Text style={styles.retryLabel}>Réessayer</Text>
-            </TouchableOpacity>
+            <Button title="Réessayer" variant="outline" onPress={refetch} />
           </View>
         )}
 
-        {loading && hasCoords && (
-          <View style={styles.loadingBox}>
-            <ActivityIndicator size="large" color={colors.primary} />
-            <Text style={styles.loadingText}>Chargement du rapport…</Text>
+        {loading && !soil && hasCoords && (
+          <View style={styles.skeletons} accessibilityLabel="Chargement du rapport">
+            <View style={[styles.skeleton, { height: 190 }]} />
+            <View style={[styles.skeleton, { height: 220 }]} />
           </View>
         )}
 
         {showOverviewContent && (
           <>
-            <Text style={styles.kpiSectionTitle}>Climat</Text>
-            <View style={styles.kpiGrid}>
-              {kpis
-                .filter((k) => k.id === 'moisture' || k.id === 'temp')
-                .map((kpi) => (
-                  <KPICard key={kpi.id} data={kpi} />
-                ))}
+            <View style={styles.verdict}>
+              <Text style={styles.verdictCrop}>
+                {bestKey ? cropName(bestKey) : parcel.culture} · {String(parcel.surfaceHa).replace('.', ',')} ha
+              </Text>
+              {best ? (
+                <>
+                  <Text style={styles.verdictLabel}>{best.label}</Text>
+                  <View style={styles.verdictTrack}>
+                    <View style={[styles.verdictFill, { width: `${best.percent}%` }]} />
+                  </View>
+                  <Text style={styles.verdictPercent}>Adapté à {best.percent} % à votre terrain</Text>
+                </>
+              ) : (
+                <Text style={styles.verdictLabel}>Rapport de parcelle</Text>
+              )}
             </View>
-            <Text style={styles.kpiSectionTitle}>Sol (iSDAsoil)</Text>
+
             {soil != null && isDefaultSoilData(soil) && (
-              <Text style={styles.kpiSoilHint}>
-                Données estimées (identiques pour toutes les parcelles). Vérifiez ISDA_USERNAME et ISDA_PASSWORD
-                dans .env, puis relancez Expo avec npx expo start --clear.
+              <Text style={styles.warning}>
+                Données estimées : le sol réel de cette parcelle n&apos;a pas pu être chargé.
               </Text>
             )}
-            <View style={styles.kpiGrid}>
-              {kpis
-                .filter((k) => k.id === 'ph' || k.id === 'texture' || k.id === 'composition' || k.id === 'organic')
-                .map((kpi) => (
-                  <KPICard key={kpi.id} data={kpi} />
-                ))}
-            </View>
-            <YieldCard
-              data={yieldData}
-              onAction={() => {}}
+
+            {climate != null && isDefaultClimateData(climate) && (
+              <Text style={styles.warning}>
+                Pluie et température estimées : les données climatiques n&apos;ont pas pu être chargées.
+              </Text>
+            )}
+
+            {ranked.length > 1 && (
+              <>
+                <Text style={styles.sectionTitle}>Vos autres cultures</Text>
+                {renderRows(
+                  ranked.slice(1).map((key) => {
+                    const v = getVerdict(matchingByCrop[key].score);
+                    return { label: cropName(key), value: `${v.label} · ${v.percent} %` };
+                  })
+                )}
+              </>
+            )}
+
+            <Text style={styles.sectionTitle}>L&apos;essentiel</Text>
+            {renderRows(facts)}
+
+            <Button
+              title={showDetails ? 'Masquer le détail' : 'Voir le détail du sol'}
+              variant="outline"
+              onPress={() => setShowDetails((v) => !v)}
+              fullWidth
             />
-            {agroData.available && (agroData.weather || agroData.loading) && (
-              <View style={styles.agroCard}>
-                <Text style={styles.agroTitle}>🌾 Surveillance Agro (AgroMonitoring)</Text>
-                <Text style={styles.agroSubtitle}>Météo et données parcelle (API OpenWeather Agro)</Text>
-                {agroData.loading && !agroData.weather ? (
-                  <ActivityIndicator size="small" color={colors.primary} style={{ marginVertical: spacing.sm }} />
-                ) : agroData.weather ? (
-                  <View style={styles.agroWeatherRow}>
-                    <Text style={styles.agroTemp}>{agroData.weather.temp} °C</Text>
-                    <Text style={styles.agroDesc}>{agroData.weather.description}</Text>
-                    <View style={styles.agroMeta}>
-                      <Text style={styles.agroMetaText}>Humidité {agroData.weather.humidity} %</Text>
-                      <Text style={styles.agroMetaText}>Vent {agroData.weather.windSpeed.toFixed(1)} m/s</Text>
-                      <Text style={styles.agroMetaText}>Pression {agroData.weather.pressure} hPa</Text>
-                    </View>
-                  </View>
-                ) : null}
-                {agroData.error ? (
-                  <Text style={styles.agroError}>{agroData.error}</Text>
-                ) : null}
-              </View>
+
+            {showDetails && (
+              <>
+                <Text style={styles.sectionTitle}>Sol et climat</Text>
+                {renderRows(details)}
+
+                {agroData.available && agroData.weather && (
+                  <>
+                    <Text style={styles.sectionTitle}>En ce moment sur la parcelle</Text>
+                    {renderRows([
+                      { label: 'Température', value: `${agroData.weather.temp} °C` },
+                      { label: 'Humidité', value: `${agroData.weather.humidity} %` },
+                      { label: 'Vent', value: `${agroData.weather.windSpeed.toFixed(1)} m/s` },
+                    ])}
+                  </>
+                )}
+
+                {displayRecommendations.length > 0 && (
+                  <>
+                    <Text style={styles.sectionTitle}>Cultures recommandées</Text>
+                    {renderRows(
+                      displayRecommendations
+                        .slice(0, 5)
+                        .map((r) => ({ label: r.culture, value: `${r.score}/100` }))
+                    )}
+                  </>
+                )}
+
+                {crops.some((id) => profitabilityByCulture[id]) && (
+                  <>
+                    <Text style={styles.sectionTitle}>Rentabilité indicative (€/ha)</Text>
+                    {renderRows(
+                      crops.flatMap((id) => {
+                        const p = profitabilityByCulture[id];
+                        return p ? [{ label: p.culture, value: `${p.revenu_ha_min} – ${p.revenu_ha_max} €` }] : [];
+                      })
+                    )}
+                  </>
+                )}
+
+                <GrowthChart data={growthData} onPeriodChange={setGrowthPeriod} />
+              </>
             )}
-            {displayRecommendations.length > 0 && (
-              <View style={styles.apiRecoCard}>
-                <Text style={styles.apiRecoTitle}>Cultures recommandées (selon sol et climat)</Text>
-                <View style={styles.apiRecoList}>
-                  {displayRecommendations.slice(0, 5).map((r) => (
-                    <View key={r.culture_id} style={styles.apiRecoRow}>
-                      <Text style={styles.apiRecoName}>{r.culture}</Text>
-                      <Text style={styles.apiRecoScore}>{r.score}/100</Text>
-                    </View>
-                  ))}
-                </View>
-              </View>
-            )}
-            {crops.length > 0 && Object.keys(profitabilityByCulture).length > 0 && (
-              <View style={styles.apiRecoCard}>
-                <Text style={styles.apiRecoTitle}>Rentabilité indicative (€/ha, Mali)</Text>
-                <View style={styles.apiRecoList}>
-                  {crops.map((id) => {
-                    const p = profitabilityByCulture[id];
-                    if (!p) return null;
-                    return (
-                      <View key={p.culture_id} style={styles.apiRecoRow}>
-                        <Text style={styles.apiRecoName}>{p.culture}</Text>
-                        <Text style={styles.apiRecoScore}>{p.revenu_ha_min} – {p.revenu_ha_max} €</Text>
-                      </View>
-                    );
-                  })}
-                </View>
-              </View>
-            )}
-            <GrowthChart
-              data={growthData}
-              onPeriodChange={setGrowthPeriod}
-            />
-            <TouchableOpacity
-              style={styles.exportPdfButton}
-              onPress={handleExportPdf}
-              disabled={exportingPdf}
-            >
-              {exportingPdf ? (
-                <ActivityIndicator size="small" color={colors.white} />
-              ) : (
-                <Text style={styles.exportPdfLabel}>📄 Exporter en PDF</Text>
-              )}
-            </TouchableOpacity>
           </>
         )}
 
-        {activeTab === 'Analyse' && !loading && !error && (
+        {activeTab === 'Analyse' && ready && (
           <AnalysisSection
             idealCrops={idealCrops}
             otherCrops={otherCrops}
+            selectedCrops={crops}
             soil={soil}
             annualRainfallMm={climate?.annualRainfall}
             onBuySeeds={handleBuySeeds}
           />
         )}
-        {activeTab === 'Notes' && !loading && (
+        {activeTab === 'Notes' && ready && (
           <NotesSection
             idealCrops={idealCrops}
             matchingByCrop={matchingByCrop}
             selectedCrops={crops}
           />
         )}
-        {activeTab === 'Calendrier' && !loading && (
-          <CalendarGuideSection
-            calendars={calendarGuideData.calendars}
-            icons={calendarGuideData.icons}
-            profitability={calendarGuideData.profitability}
-            loading={calendarGuideData.loading}
-            fromApi={calendarGuideData.fromApi}
-          />
+        {activeTab === 'Calendrier' && (
+          <CalendarGuideSection profitability={calendarGuideData.profitability} selectedCrops={crops} />
         )}
       </ScrollView>
 
-      <View style={[styles.finishBar, { paddingBottom: finishBarPadding }]}>
-        <TouchableOpacity
-          style={styles.finishButton}
-          onPress={handleFinish}
-          activeOpacity={0.85}
-          accessibilityRole="button"
-          accessibilityLabel="Terminer et retourner à l'accueil"
+      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
+        <PressableScale style={styles.pdfButton} onPress={handleExportPdf} disabled={exportingPdf} accessibilityLabel="Exporter en PDF">
+          {exportingPdf ? (
+            <ActivityIndicator color={colors.primary} />
+          ) : (
+            <Text style={styles.pdfText}>PDF</Text>
+          )}
+        </PressableScale>
+        <PressableScale
+          style={styles.seedsButton}
+          onPress={() => (bestKey ? handleBuySeeds(bestKey) : handleFinish())}
         >
-          <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-            <Path
-              d="M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5v-7H9v7H4a1 1 0 01-1-1v-9.5z"
-              stroke={colors.white}
-              strokeWidth={2}
-              strokeLinejoin="round"
-            />
-          </Svg>
-          <Text style={styles.finishLabel}>Terminer · Accueil</Text>
-        </TouchableOpacity>
+          <Icon name={bestKey ? 'bag' : 'check'} color={colors.white} />
+          <Text style={styles.seedsText}>{bestKey ? 'Voir les semences' : 'Terminer'}</Text>
+        </PressableScale>
       </View>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.surface },
+  container: { flex: 1, backgroundColor: colors.background },
   scroll: { flex: 1 },
-  content: { paddingHorizontal: spacing.lg },
-  finishBar: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
-    backgroundColor: colors.surface,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.gray[200],
-    shadowColor: colors.black,
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
-    elevation: 8,
-  },
-  finishButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    backgroundColor: colors.primary,
-    borderRadius: 14,
-    paddingVertical: spacing.md,
-    minHeight: 52,
-  },
-  finishLabel: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.white,
-  },
-  kpiSectionTitle: {
-    fontSize: typography.bodySmall.fontSize,
-    fontWeight: '700',
-    color: colors.text.secondary,
-    marginBottom: spacing.sm,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  kpiSoilHint: {
-    fontSize: typography.caption.fontSize,
-    color: colors.text.secondary,
-    marginBottom: spacing.sm,
-    lineHeight: 18,
-  },
-  kpiGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.md,
-    marginBottom: spacing.lg,
-  },
-  loadingBox: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: spacing.xxl,
-    gap: spacing.md,
-  },
-  loadingText: {
-    fontSize: typography.body.fontSize,
-    color: colors.text.secondary,
-  },
-  cacheBanner: {
-    backgroundColor: colors.primaryLight + '44',
-    borderRadius: 10,
-    padding: spacing.md,
-    marginBottom: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.primaryLight,
-  },
-  cacheBannerText: {
-    fontSize: typography.bodySmall.fontSize,
-    color: colors.primaryDark,
-    textAlign: 'center',
+  content: { paddingHorizontal: spacing.md, paddingBottom: spacing.lg, gap: spacing.md },
+  done: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.xs },
+  doneText: { fontSize: 16, fontWeight: '600', color: colors.primary },
+  notice: {
+    alignSelf: 'center',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: 18,
+    overflow: 'hidden',
+    backgroundColor: colors.tint,
+    color: colors.primary,
+    fontSize: 13,
+    fontWeight: '600',
   },
   errorBox: {
-    backgroundColor: colors.gray[100],
-    borderRadius: 12,
-    padding: spacing.lg,
-    marginBottom: spacing.lg,
-    alignItems: 'center',
     gap: spacing.sm,
-  },
-  errorText: {
-    fontSize: typography.body.fontSize,
-    color: colors.error,
-    textAlign: 'center',
-  },
-  retryBtn: {
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    backgroundColor: colors.primary,
-    borderRadius: 8,
-  },
-  retryLabel: {
-    fontSize: typography.body.fontSize,
-    fontWeight: '600',
-    color: colors.white,
-  },
-  agroCard: {
-    backgroundColor: colors.white,
-    borderRadius: 12,
-    padding: spacing.lg,
-    marginBottom: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.gray[200],
-  },
-  agroTitle: {
-    fontSize: typography.h4.fontSize,
-    fontWeight: typography.h4.fontWeight,
-    color: colors.text.primary,
-    marginBottom: spacing.xs,
-  },
-  agroSubtitle: {
-    fontSize: typography.caption.fontSize,
-    color: colors.text.secondary,
-    marginBottom: spacing.sm,
-  },
-  agroWeatherRow: { gap: spacing.xs },
-  agroTemp: { fontSize: 24, fontWeight: '700', color: colors.primary },
-  agroDesc: { fontSize: typography.body.fontSize, color: colors.text.primary, textTransform: 'capitalize' },
-  agroMeta: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm },
-  agroMetaText: { fontSize: typography.caption.fontSize, color: colors.text.secondary },
-  agroError: { fontSize: typography.caption.fontSize, color: colors.error, marginTop: spacing.xs },
-  apiRecoCard: {
-    backgroundColor: colors.white,
-    borderRadius: 12,
-    padding: spacing.lg,
-    marginBottom: spacing.lg,
-    shadowColor: colors.black,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.06,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  apiRecoTitle: {
-    fontSize: typography.bodySmall.fontSize,
-    fontWeight: '600',
-    color: colors.text.secondary,
-    marginBottom: spacing.sm,
-  },
-  apiRecoList: { gap: spacing.xs },
-  apiRecoRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: spacing.xs,
+    padding: spacing.md,
+    borderRadius: radius.lg,
+    backgroundColor: colors.white,
   },
-  apiRecoName: { fontSize: typography.body.fontSize, color: colors.text.primary },
-  apiRecoScore: { fontSize: typography.bodySmall.fontSize, color: colors.primary, fontWeight: '600' },
-  exportPdfButton: {
-    marginTop: spacing.lg,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.lg,
-    backgroundColor: colors.primary,
-    borderRadius: 12,
+  errorText: { fontSize: 15, color: colors.error, textAlign: 'center' },
+  skeletons: { gap: spacing.md },
+  skeleton: { borderRadius: radius.xl, backgroundColor: colors.gray[200] },
+  verdict: { padding: spacing.lg, borderRadius: radius.xl, backgroundColor: colors.primary },
+  verdictCrop: { fontSize: 16, color: '#D5E5DA' },
+  verdictLabel: { fontSize: 32, fontWeight: '700', letterSpacing: -0.6, color: colors.white, marginTop: 4 },
+  verdictTrack: {
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: 'rgba(255,255,255,0.22)',
+    marginTop: spacing.md,
+    overflow: 'hidden',
+  },
+  verdictFill: { height: 10, borderRadius: 5, backgroundColor: colors.accent },
+  verdictPercent: { fontSize: 15, color: '#D5E5DA', marginTop: spacing.sm },
+  warning: {
+    padding: spacing.md,
+    borderRadius: radius.md,
+    overflow: 'hidden',
+    backgroundColor: '#FFF1D6',
+    color: '#6B4408',
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  sectionTitle: { fontSize: 18, fontWeight: '700', color: colors.text.primary, marginBottom: -spacing.sm },
+  card: { paddingHorizontal: spacing.md, borderRadius: radius.lg, backgroundColor: colors.white },
+  row: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.md, paddingVertical: spacing.md },
+  rowBorder: { borderTopWidth: 1, borderTopColor: colors.gray[200] },
+  rowLabel: { fontSize: 16, color: colors.text.secondary },
+  rowValue: { flex: 1, textAlign: 'right', fontSize: 16, fontWeight: '700', color: colors.text.primary },
+  footer: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.sm,
+    backgroundColor: colors.background,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.line,
+  },
+  pdfButton: {
+    width: 88,
+    minHeight: 56,
+    borderRadius: radius.md,
+    borderWidth: 2,
+    borderColor: colors.primary,
+    backgroundColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 48,
   },
-  exportPdfLabel: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: colors.white,
+  pdfText: { fontSize: 16, fontWeight: '700', color: colors.primary },
+  seedsButton: {
+    flex: 1,
+    flexDirection: 'row',
+    gap: spacing.sm,
+    minHeight: 56,
+    borderRadius: radius.md,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  placeholder: { minHeight: 80 },
+  seedsText: { fontSize: 17, fontWeight: '700', color: colors.white },
 });

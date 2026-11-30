@@ -103,13 +103,45 @@ function invalidateIsdaToken(): void {
   cachedTokenExpiry = 0;
 }
 
-/** Classification texture USDA (partagée app + backend). */
+/** Classes de texture USDA (noms renvoyés par iSDA) → français */
+const TEXTURE_FR: Record<string, string> = {
+  sand: 'sableux',
+  'loamy sand': 'sable limoneux',
+  'sandy loam': 'limono-sableux',
+  loam: 'limoneux',
+  'silt loam': 'limon fin',
+  silt: 'limon très fin',
+  'sandy clay loam': 'limon argilo-sableux',
+  'clay loam': 'limon argileux',
+  'silty clay loam': 'limon argileux fin',
+  'sandy clay': 'argileux sableux',
+  'silty clay': 'argileux limoneux',
+  clay: 'argileux',
+};
+
+/** Classe USDA à partir des pourcentages (partagée app + backend). */
 export function determineSoilTexture(sand: number, clay: number, silt: number): string {
-  if (sand > 70 && clay < 20) return 'sableux';
-  if (clay > 40) return 'argileux';
-  if (sand > 50 && sand < 70 && clay < 20) return 'limono-sableux';
-  if (silt > 50) return 'limoneux';
-  return 'limoneux';
+  let name: string;
+  if (silt + 1.5 * clay < 15) name = 'sand';
+  else if (silt + 2 * clay < 30) name = 'loamy sand';
+  else if ((clay >= 7 && clay < 20 && sand > 52) || (clay < 7 && silt < 50)) name = 'sandy loam';
+  else if (clay >= 40 && silt >= 40) name = 'silty clay';
+  else if (clay >= 40 && sand <= 45) name = 'clay';
+  else if (clay >= 35 && sand > 45) name = 'sandy clay';
+  else if (clay >= 27 && sand <= 20) name = 'silty clay loam';
+  else if (clay >= 27 && sand <= 45) name = 'clay loam';
+  else if (clay >= 20 && silt < 28 && sand > 45) name = 'sandy clay loam';
+  else if (silt >= 80 && clay < 12) name = 'silt';
+  else if (silt >= 50) name = 'silt loam';
+  else name = 'loam';
+  return TEXTURE_FR[name];
+}
+
+/** Classe fournie par iSDA si elle est connue, sinon calculée. */
+function textureFromIsda(data: IsdaSoilApiResponse, sand: number, clay: number, silt: number): string {
+  const raw = data.property?.[ISDA_PROPERTY_KEYS.textureClass]?.[0]?.value?.value;
+  const known = typeof raw === 'string' ? TEXTURE_FR[raw.trim().toLowerCase()] : undefined;
+  return known ?? determineSoilTexture(sand, clay, silt);
 }
 
 /** Convertit la réponse iSDAsoil (ou JSON backend identique) en SoilData. */
@@ -132,7 +164,7 @@ export function mapIsdaResponseToSoilData(data: IsdaSoilApiResponse): SoilDataPa
     nitrogen: getIsdaPropertyValue(data, K.nitrogen) ?? DEFAULT_SOIL.nitrogen,
     phosphorus: getIsdaPropertyValue(data, K.phosphorus) ?? DEFAULT_SOIL.phosphorus,
     potassium: getIsdaPropertyValue(data, K.potassium) ?? DEFAULT_SOIL.potassium,
-    texture: determineSoilTexture(sand, clay, silt),
+    texture: textureFromIsda(data, sand, clay, silt),
   };
 }
 

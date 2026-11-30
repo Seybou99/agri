@@ -4,7 +4,8 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import * as Location from 'expo-location';
-import { colors, spacing, typography } from '@theme';
+import { spacing, typography } from '@theme';
+import { classicColors as colors } from '../../theme/classicColors';
 import { fetchCurrentWeather } from '@services/weather/openWeatherService';
 import { useAuth } from '@hooks/useAuth';
 

@@ -1,6 +1,7 @@
 import React from 'react';
-import { TouchableOpacity, Text, StyleSheet, ActivityIndicator, ViewStyle, TextStyle } from 'react-native';
-import { colors, spacing, typography } from '@theme';
+import { Text, StyleSheet, ActivityIndicator, ViewStyle, TextStyle } from 'react-native';
+import { colors, radius, spacing } from '@theme';
+import { PressableScale } from './PressableScale';
 
 interface ButtonProps {
   title: string;
@@ -21,51 +22,31 @@ export const Button: React.FC<ButtonProps> = ({
   fullWidth = false,
   style,
 }) => {
-  const buttonStyles: ViewStyle[] = [styles.button];
-  const textStyles: TextStyle[] = [styles.text];
+  const container: ViewStyle[] = [styles.button];
+  const text: TextStyle[] = [styles.text];
 
-  // Ajouter le style selon la variante
   if (variant === 'primary') {
-    buttonStyles.push(styles.buttonPrimary);
-    textStyles.push(styles.textPrimary);
+    container.push(styles.buttonPrimary);
+    text.push(styles.textLight);
   } else if (variant === 'secondary') {
-    buttonStyles.push(styles.buttonSecondary);
-    textStyles.push(styles.textSecondary);
-  } else if (variant === 'outline') {
-    buttonStyles.push(styles.buttonOutline);
-    textStyles.push(styles.textOutline);
+    container.push(styles.buttonSecondary);
+    text.push(styles.textLight);
+  } else {
+    container.push(styles.buttonOutline);
+    text.push(styles.textOutline);
   }
-
-  // Ajouter les styles conditionnels
-  if (Boolean(disabled)) {
-    buttonStyles.push(styles.buttonDisabled);
-    textStyles.push(styles.textDisabled);
-  }
-
-  if (Boolean(fullWidth)) {
-    buttonStyles.push(styles.fullWidth);
-  }
-
-  const isDisabled = Boolean(disabled) || Boolean(loading);
-  const isLoading = Boolean(loading);
-
-  if (style) buttonStyles.push(style);
+  if (disabled) container.push(styles.buttonDisabled);
+  if (fullWidth) container.push(styles.fullWidth);
+  if (style) container.push(style);
 
   return (
-    <TouchableOpacity
-      style={buttonStyles}
-      onPress={onPress}
-      disabled={isDisabled}
-      activeOpacity={0.7}
-    >
-      {isLoading ? (
-        <ActivityIndicator
-          color={variant === 'primary' ? colors.white : colors.primary}
-        />
+    <PressableScale style={container} onPress={onPress} disabled={disabled || loading}>
+      {loading ? (
+        <ActivityIndicator color={variant === 'outline' ? colors.primary : colors.white} />
       ) : (
-        <Text style={textStyles}>{title}</Text>
+        <Text style={text}>{title}</Text>
       )}
-    </TouchableOpacity>
+    </PressableScale>
   );
 };
 
@@ -73,43 +54,17 @@ const styles = StyleSheet.create({
   button: {
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.lg,
-    borderRadius: 8,
+    borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 48,
+    minHeight: 56,
   },
-  buttonPrimary: {
-    backgroundColor: colors.primary,
-  },
-  buttonSecondary: {
-    backgroundColor: colors.secondary,
-  },
-  buttonOutline: {
-    backgroundColor: 'transparent',
-    borderWidth: 1,
-    borderColor: colors.primary,
-  },
-  buttonDisabled: {
-    opacity: 0.5,
-  },
-  fullWidth: {
-    width: '100%',
-  },
-  text: {
-    fontSize: typography.body.fontSize,
-    lineHeight: typography.body.lineHeight,
-    fontWeight: '600',
-  },
-  textPrimary: {
-    color: colors.white,
-  },
-  textSecondary: {
-    color: colors.white,
-  },
-  textOutline: {
-    color: colors.primary,
-  },
-  textDisabled: {
-    opacity: 0.7,
-  },
+  buttonPrimary: { backgroundColor: colors.primary },
+  buttonSecondary: { backgroundColor: colors.secondary },
+  buttonOutline: { backgroundColor: colors.white, borderWidth: 2, borderColor: colors.primary },
+  buttonDisabled: { opacity: 0.45 },
+  fullWidth: { width: '100%' },
+  text: { fontSize: 17, lineHeight: 24, fontWeight: '700', textAlign: 'center' },
+  textLight: { color: colors.white },
+  textOutline: { color: colors.primary },
 });

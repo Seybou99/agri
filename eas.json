@@ -13,6 +13,17 @@
       },
       "ios": {
         "simulator": true
+      },
+      "env": {
+        "FIREBASE_API_KEY": "AIzaSyCkpn3ToWd_UTEsYKZzat5ceAH9bVLKPfo",
+        "FIREBASE_AUTH_DOMAIN": "agriculture-b70c9.firebaseapp.com",
+        "FIREBASE_PROJECT_ID": "agriculture-b70c9",
+        "FIREBASE_STORAGE_BUCKET": "agriculture-b70c9.firebasestorage.app",
+        "FIREBASE_MESSAGING_SENDER_ID": "842426421557",
+        "FIREBASE_APP_ID": "1:842426421557:web:69e52bb40ee198d2a7bc7c",
+        "GOOGLE_WEB_CLIENT_ID": "842426421557-9v670aqnn0dtbddb32ck700sqrmqhnf5.apps.googleusercontent.com",
+        "GOOGLE_IOS_CLIENT_ID": "842426421557-qc3qgn7pktekheqfinqp7ti7nknjvmt5.apps.googleusercontent.com",
+        "GOOGLE_ANDROID_CLIENT_ID": "842426421557-9v670aqnn0dtbddb32ck700sqrmqhnf5.apps.googleusercontent.com"
       }
     },
     "preview": {
@@ -22,6 +33,17 @@
       },
       "ios": {
         "simulator": false
+      },
+      "env": {
+        "FIREBASE_API_KEY": "AIzaSyCkpn3ToWd_UTEsYKZzat5ceAH9bVLKPfo",
+        "FIREBASE_AUTH_DOMAIN": "agriculture-b70c9.firebaseapp.com",
+        "FIREBASE_PROJECT_ID": "agriculture-b70c9",
+        "FIREBASE_STORAGE_BUCKET": "agriculture-b70c9.firebasestorage.app",
+        "FIREBASE_MESSAGING_SENDER_ID": "842426421557",
+        "FIREBASE_APP_ID": "1:842426421557:web:69e52bb40ee198d2a7bc7c",
+        "GOOGLE_WEB_CLIENT_ID": "842426421557-9v670aqnn0dtbddb32ck700sqrmqhnf5.apps.googleusercontent.com",
+        "GOOGLE_IOS_CLIENT_ID": "842426421557-qc3qgn7pktekheqfinqp7ti7nknjvmt5.apps.googleusercontent.com",
+        "GOOGLE_ANDROID_CLIENT_ID": "842426421557-9v670aqnn0dtbddb32ck700sqrmqhnf5.apps.googleusercontent.com"
       }
     },
     "production": {
@@ -31,6 +53,17 @@
       },
       "ios": {
         "simulator": false
+      },
+      "env": {
+        "FIREBASE_API_KEY": "AIzaSyCkpn3ToWd_UTEsYKZzat5ceAH9bVLKPfo",
+        "FIREBASE_AUTH_DOMAIN": "agriculture-b70c9.firebaseapp.com",
+        "FIREBASE_PROJECT_ID": "agriculture-b70c9",
+        "FIREBASE_STORAGE_BUCKET": "agriculture-b70c9.firebasestorage.app",
+        "FIREBASE_MESSAGING_SENDER_ID": "842426421557",
+        "FIREBASE_APP_ID": "1:842426421557:web:69e52bb40ee198d2a7bc7c",
+        "GOOGLE_WEB_CLIENT_ID": "842426421557-9v670aqnn0dtbddb32ck700sqrmqhnf5.apps.googleusercontent.com",
+        "GOOGLE_IOS_CLIENT_ID": "842426421557-qc3qgn7pktekheqfinqp7ti7nknjvmt5.apps.googleusercontent.com",
+        "GOOGLE_ANDROID_CLIENT_ID": "842426421557-9v670aqnn0dtbddb32ck700sqrmqhnf5.apps.googleusercontent.com"
       }
     }
   },

@@ -4,7 +4,8 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { colors, spacing, typography } from '@theme';
+import { spacing, typography } from '@theme';
+import { classicColors as colors } from '../../theme/classicColors';
 import type { LastReportSnapshot } from '@services/lastReportStorage';
 import { PLANTS_REQUIREMENTS } from '@constants/plants';
 

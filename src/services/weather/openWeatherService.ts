@@ -1,6 +1,6 @@
 /**
  * Service OpenWeather - Prévisions météo
- * Inclut: météo actuelle, horaire et sur 10 jours
+ * Inclut: météo actuelle, horaire et sur 5 jours
  */
 
 import { OPENWEATHER_API_KEY } from 'react-native-dotenv';
@@ -49,8 +49,8 @@ export const fetchCurrentWeather = async (
     const apiKey = OPENWEATHER_API_KEY || '';
     
     if (!apiKey || apiKey === 'your_openweather_api_key' || apiKey.trim() === '') {
-      console.warn('[OpenWeather] Clé API manquante - Utilisation de données mock');
-      return getMockCurrentWeather();
+      console.warn('[OpenWeather] Clé API manquante');
+      return null;
     }
 
     const params = new URLSearchParams({
@@ -70,21 +70,21 @@ export const fetchCurrentWeather = async (
       const errorText = await res.text();
       console.error(`[OpenWeather] Erreur ${res.status}:`, errorText.substring(0, 200));
       
-      // Si erreur 401 (clé invalide) ou 429 (rate limit), retourner mock
+      // Clé invalide ou limite atteinte : pas de données
       if (res.status === 401 || res.status === 429) {
-        console.warn('[OpenWeather] Erreur API - Utilisation de données mock');
-        return getMockCurrentWeather();
+        console.warn('[OpenWeather] Erreur API');
+        return null;
       }
       
-      // Pour les autres erreurs, retourner mock aussi pour ne pas bloquer l'UI
-      return getMockCurrentWeather();
+      // Autres erreurs : pas de données non plus
+      return null;
     }
     
     const data = await res.json();
     
     if (!data || !data.main || !data.weather || data.weather.length === 0) {
       console.error('[OpenWeather] Réponse invalide:', data);
-      return getMockCurrentWeather();
+      return null;
     }
     
     const w = data.weather[0];
@@ -103,8 +103,8 @@ export const fetchCurrentWeather = async (
     return weatherData;
   } catch (error) {
     console.error('[OpenWeather] Exception:', error);
-    // Retourner des données mock en cas d'erreur pour ne pas bloquer l'UI
-    return getMockCurrentWeather();
+    // Aucune donnée inventée : l'écran affiche « Indisponible »
+    return null;
   }
 };
 
@@ -119,7 +119,7 @@ export const fetchHourlyForecast = async (
     const apiKey = OPENWEATHER_API_KEY || '';
     
     if (!apiKey || apiKey === 'your_openweather_api_key' || apiKey.trim() === '') {
-      return getMockHourlyForecast();
+      return [];
     }
 
     const params = new URLSearchParams({
@@ -134,14 +134,14 @@ export const fetchHourlyForecast = async (
     const res = await fetch(`${FORECAST_BASE}?${params.toString()}`);
     
     if (!res.ok) {
-      console.warn('[OpenWeather] Erreur prévisions horaires - Utilisation de données mock');
-      return getMockHourlyForecast();
+      console.warn('[OpenWeather] Erreur prévisions horaires');
+      return [];
     }
     
     const data = await res.json();
     
     if (!data || !data.list || data.list.length === 0) {
-      return getMockHourlyForecast();
+      return [];
     }
     
     const now = new Date();
@@ -171,14 +171,13 @@ export const fetchHourlyForecast = async (
     return forecasts;
   } catch (error) {
     console.error('[OpenWeather] Exception prévisions horaires:', error);
-    return getMockHourlyForecast();
+    return [];
   }
 };
 
 /**
- * Récupérer les prévisions sur 10 jours
- * Note: L'API gratuite OpenWeather ne fournit que 5 jours
- * Pour 10 jours complets, nous complétons avec des données mock
+ * Récupérer les prévisions quotidiennes
+ * L'API gratuite OpenWeather ne fournit que 5 jours : rien n'est ajouté au-delà
  */
 export const fetchDailyForecast = async (
   lat: number,
@@ -188,7 +187,7 @@ export const fetchDailyForecast = async (
     const apiKey = OPENWEATHER_API_KEY || '';
     
     if (!apiKey || apiKey === 'your_openweather_api_key' || apiKey.trim() === '') {
-      return getMockDailyForecast();
+      return [];
     }
 
     const params = new URLSearchParams({
@@ -203,14 +202,14 @@ export const fetchDailyForecast = async (
     const res = await fetch(`${FORECAST_BASE}?${params.toString()}`);
     
     if (!res.ok) {
-      console.warn('[OpenWeather] Erreur prévisions quotidiennes - Utilisation de données mock');
-      return getMockDailyForecast();
+      console.warn('[OpenWeather] Erreur prévisions quotidiennes');
+      return [];
     }
     
     const data = await res.json();
     
     if (!data || !data.list || data.list.length === 0) {
-      return getMockDailyForecast();
+      return [];
     }
     
     // Grouper par jour
@@ -273,114 +272,9 @@ export const fetchDailyForecast = async (
       isFirst = false;
     });
 
-    // Compléter avec 5 jours supplémentaires (mock) pour arriver à 10 jours
-    const lastDate = apiDays.length > 0 
-      ? new Date(apiDays[apiDays.length - 1][0])
-      : new Date();
-    
-    for (let i = 0; i < 5; i++) {
-      const nextDate = new Date(lastDate);
-      nextDate.setDate(nextDate.getDate() + i + 1);
-      const dayIndex = nextDate.getDay();
-      const dayName = dayNames[dayIndex];
-      
-      // Températures similaires aux dernières données avec variation
-      const lastForecast = dailyForecasts[dailyForecasts.length - 1];
-      const baseTemp = lastForecast ? (lastForecast.tempMin + lastForecast.tempMax) / 2 : 30;
-      const tempMin = Math.round(baseTemp - 5 + Math.random() * 3);
-      const tempMax = Math.round(baseTemp + Math.random() * 5);
-      
-      dailyForecasts.push({
-        day: dayName,
-        icon: '02d',
-        description: 'Partiellement nuageux',
-        tempMin,
-        tempMax,
-        precipitation: Math.round(Math.random() * 40),
-      });
-    }
-
     return dailyForecasts;
   } catch (error) {
     console.error('[OpenWeather] Exception prévisions quotidiennes:', error);
-    return getMockDailyForecast();
+    return [];
   }
-};
-
-/**
- * Données mock - Météo actuelle
- */
-const getMockCurrentWeather = (): OpenWeatherCurrent => ({
-  temp: 7,
-  description: 'Nuageux',
-  windSpeed: 3.33, // ~12 km/h
-  icon: '04d',
-  feelsLike: 6,
-  humidity: 75,
-  pressure: 1013,
-  isMock: true,
-});
-
-/**
- * Données mock - Prévisions horaires
- */
-const getMockHourlyForecast = (): HourlyForecast[] => {
-  const now = new Date();
-  const forecasts: HourlyForecast[] = [];
-  const baseTemp = 7;
-  
-  for (let i = 0; i < 8; i++) {
-    const hour = (now.getHours() + i) % 24;
-    const temp = hour >= 6 && hour <= 18 ? baseTemp + Math.floor(Math.random() * 2) : baseTemp - 2 + Math.floor(Math.random() * 2);
-    
-    forecasts.push({
-      time: i === 0 ? 'Maintenant' : `${hour.toString().padStart(2, '0')} h`,
-      temp,
-      icon: hour >= 6 && hour <= 18 ? '04d' : '04n',
-      description: 'Nuageux',
-      isNow: i === 0,
-    });
-  }
-  
-  return forecasts;
-};
-
-/**
- * Données mock - Prévisions sur 10 jours
- */
-const getMockDailyForecast = (): DailyForecast[] => {
-  const today = new Date();
-  const forecasts: DailyForecast[] = [];
-  const dayNames = ['Dim.', 'Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.'];
-
-  const mockData = [
-    { tempMin: 2, tempMax: 7, icon: '04d', precip: 0, desc: 'Nuageux' },
-    { tempMin: 2, tempMax: 7, icon: '04d', precip: 0, desc: 'Nuageux' },
-    { tempMin: 5, tempMax: 10, icon: '10d', precip: 95, desc: 'Pluie' },
-    { tempMin: 6, tempMax: 9, icon: '04d', precip: 0, desc: 'Nuageux' },
-    { tempMin: 5, tempMax: 8, icon: '10d', precip: 85, desc: 'Pluie' },
-    { tempMin: 5, tempMax: 10, icon: '10d', precip: 65, desc: 'Pluie légère' },
-    { tempMin: 5, tempMax: 10, icon: '10d', precip: 70, desc: 'Pluie' },
-    { tempMin: 5, tempMax: 9, icon: '04d', precip: 0, desc: 'Nuageux' },
-    { tempMin: 3, tempMax: 8, icon: '04d', precip: 0, desc: 'Nuageux' },
-    { tempMin: 4, tempMax: 9, icon: '04d', precip: 0, desc: 'Nuageux' },
-  ];
-
-  mockData.forEach((data, index) => {
-    const date = new Date(today);
-    date.setDate(date.getDate() + index);
-    const dayIndex = date.getDay();
-    const dayName = index === 0 ? 'Aujourd\'hui' : dayNames[dayIndex];
-    
-    forecasts.push({
-      day: dayName,
-      tempMin: data.tempMin,
-      tempMax: data.tempMax,
-      icon: data.icon,
-      description: data.desc,
-      precipitation: data.precip,
-    });
-  });
-
-  return forecasts;
 };

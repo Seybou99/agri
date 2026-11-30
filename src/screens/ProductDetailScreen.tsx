@@ -11,9 +11,8 @@ import {
   ScrollView,
   Image,
   TouchableOpacity,
-  SafeAreaView,
-  Alert,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRoute, useNavigation } from '@react-navigation/native';
 import type { RouteProp } from '@react-navigation/native';
 import type { AppNavigationProp } from '@navigation/AppNavigator';
@@ -21,7 +20,7 @@ import Svg, { Path } from 'react-native-svg';
 import { DELIVERY_OPTION_LABELS } from '@constants/productCategories';
 import type { DeliveryOption } from '@models/Product';
 import { colors, spacing, typography } from '@theme';
-import { Button } from '@components/common';
+import { Button, Toast, type ToastData } from '@components/common';
 import { useCart } from '@contexts/CartContext';
 import { useMarketplace } from '@contexts/MarketplaceContext';
 import { triggerHaptic } from '@utils/haptics';
@@ -33,6 +32,7 @@ export const ProductDetailScreen: React.FC = () => {
   const navigation = useNavigation<AppNavigationProp>();
   const { productId } = route.params;
   const { addToCart } = useCart();
+  const [toast, setToast] = React.useState<ToastData | null>(null);
   const { getProductById } = useMarketplace();
 
   const product = getProductById(productId);
@@ -191,19 +191,18 @@ export const ProductDetailScreen: React.FC = () => {
             if (product.stockQuantity > 0) {
               triggerHaptic();
               addToCart(product, 1);
-              // Afficher une confirmation
-              Alert.alert('Produit ajouté', 'Le produit a été ajouté à votre panier', [
-                { text: 'Continuer', style: 'cancel' },
-                {
-                  text: 'Voir le panier',
-                  onPress: () => navigation.navigate('Cart'),
-                },
-              ]);
+              setToast({
+                id: Date.now(),
+                message: 'Ajouté au panier',
+                actionLabel: 'Voir le panier',
+                onAction: () => navigation.navigate('Cart'),
+              });
             }
           }}
           disabled={product.stockQuantity === 0}
         />
       </View>
+      <Toast toast={toast} onHide={() => setToast(null)} bottom={100} />
     </SafeAreaView>
   );
 };

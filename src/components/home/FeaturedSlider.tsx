@@ -15,10 +15,13 @@ import {
   NativeScrollEvent,
   NativeSyntheticEvent,
 } from 'react-native';
-import { colors, spacing, typography } from '@theme';
+import { spacing, typography } from '@theme';
+import { classicColors as colors } from '../../theme/classicColors';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const CARD_WIDTH = SCREEN_WIDTH - spacing.lg * 2;
+/** Largeur d'un pas : carte + marge, pour que chaque image s'arrête au bon endroit */
+const SNAP_STEP = CARD_WIDTH + spacing.md;
 
 interface FeaturedItem {
   id: string;
@@ -83,7 +86,7 @@ export const FeaturedSlider: React.FC = () => {
 
   const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const contentOffsetX = event.nativeEvent.contentOffset.x;
-    const index = Math.round(contentOffsetX / CARD_WIDTH);
+    const index = Math.round(contentOffsetX / SNAP_STEP);
     setCurrentIndex(index);
   };
 
@@ -96,7 +99,8 @@ export const FeaturedSlider: React.FC = () => {
       <ScrollView
         ref={scrollViewRef}
         horizontal
-        pagingEnabled
+        snapToInterval={SNAP_STEP}
+        decelerationRate="fast"
         showsHorizontalScrollIndicator={false}
         onScroll={handleScroll}
         scrollEventThrottle={16}

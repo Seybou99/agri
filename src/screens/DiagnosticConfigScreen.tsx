@@ -1,22 +1,21 @@
 // Écran de configuration du diagnostic : cultures par catégorie (multi), surface, proposition sol/climat
 
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
-  TouchableOpacity,
   TextInput,
   KeyboardAvoidingView,
   Platform,
   Alert,
-  ActivityIndicator,
 } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, spacing, typography } from '@theme';
-import { Button } from '@components/common';
+import { colors, radius, spacing } from '@theme';
+import { Button, Icon, PressableScale, ScreenHeader, SearchField, Segmented } from '@components/common';
+import { normalizeSearch } from '@utils/search';
 import { PLANTS_REQUIREMENTS, AVAILABLE_CROPS, getMoisRecolte } from '@constants/plants';
 import { triggerHaptic } from '@utils/haptics';
 import { fetchSoilData, fetchClimateData, calculateSuitabilityScore } from '@services/agronomy';
@@ -29,13 +28,23 @@ export type DiagnosticConfigParams = {
   locationName?: string;
 };
 
+type SurfaceId = 'petit' | 'moyen' | 'grand' | 'autre';
+
 const SURFACE_PRESETS = [
-  { id: 'petit' as const, label: 'Petit', ha: 0.5, desc: '≈ 0,5 ha' },
-  { id: 'moyen' as const, label: 'Moyen', ha: 2, desc: '≈ 2 ha' },
-  { id: 'grand' as const, label: 'Grand', ha: 5, desc: '≈ 5 ha' },
+  { id: 'petit' as const, label: '0,5 ha', ha: 0.5 },
+  { id: 'moyen' as const, label: '2 ha', ha: 2 },
+  { id: 'grand' as const, label: '5 ha', ha: 5 },
 ];
 
-const MIN_TOUCH_SIZE = 48;
+const SURFACE_OPTIONS = [
+  ...SURFACE_PRESETS.map((p) => ({ key: p.id as SurfaceId, label: p.label })),
+  { key: 'autre' as SurfaceId, label: 'Autre' },
+];
+
+const CROP_NAMES: Record<string, string> = Object.fromEntries(
+  CALENDAR_CATEGORIES_MALI.flatMap((cat) => cat.cultures.map((c) => [c.id, c.nom]))
+);
+
 const PLUVIOMETRY_LOW_MM = 600; // seuil en dessous duquel on recommande l'irrigation
 
 export const DiagnosticConfigScreen: React.FC = () => {
@@ -50,6 +59,8 @@ export const DiagnosticConfigScreen: React.FC = () => {
   const [surfaceCustom, setSurfaceCustom] = useState('');
   const [withIrrigation, setWithIrrigation] = useState(false);
   const [propositionLoading, setPropositionLoading] = useState(false);
+  const [query, setQuery] = useState('');
+  const [suggested, setSuggested] = useState<string[]>([]);
 
   const toggleCrop = useCallback((key: string) => {
     triggerHaptic();
@@ -99,6 +110,7 @@ export const DiagnosticConfigScreen: React.FC = () => {
       scored.sort((a, b) => b.score - a.score);
       const top = scored.slice(0, 5).map((s) => s.key);
       setSelectedCrops(top);
+      setSuggested(top);
 
       const rain = climateData.annualRainfall;
       if (rain < PLUVIOMETRY_LOW_MM && !withIrrigation) {
@@ -162,243 +174,208 @@ export const DiagnosticConfigScreen: React.FC = () => {
     });
   }, [selectedCrops, getSurfaceHa, lat, lng, locationName, navigation]);
 
-  const showCustomSurface = surfacePreset === 'autre';
+  const categories = useMemo(() => {
+    const q = normalizeSearch(query);
+    if (!q) return CALENDAR_CATEGORIES_MALI;
+    return CALENDAR_CATEGORIES_MALI.map((cat) => ({
+      ...cat,
+      cultures: normalizeSearch(cat.label).includes(q)
+        ? cat.cultures
+        : cat.cultures.filter((c) => normalizeSearch(c.nom).includes(q)),
+    })).filter((cat) => cat.cultures.length > 0);
+  }, [query]);
+
+  const count = selectedCrops.length;
 
   return (
     <KeyboardAvoidingView
-      style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}
+      style={[styles.container, { paddingTop: insets.top }]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
     >
+      <ScreenHeader onBack={goBack} title="Étape 2 sur 3" />
+
+      <View style={styles.top}>
+        <Text style={styles.title}>Que voulez-vous cultiver ?</Text>
+        {locationName ? <Text style={styles.hint}>{locationName}</Text> : null}
+        <SearchField value={query} onChangeText={setQuery} placeholder="Chercher une culture" />
+      </View>
+
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
       >
-        <TouchableOpacity onPress={goBack} style={styles.backBtn} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
-          <Text style={styles.backLabel}>← Retour</Text>
-        </TouchableOpacity>
-
-        <Text style={styles.title}>Configuration du diagnostic</Text>
-        <Text style={styles.subtitle}>
-          Choisissez une ou plusieurs cultures et la surface de votre parcelle.
-        </Text>
-
-        {locationName ? (
-          <View style={styles.locationNote}>
-            <Text style={styles.locationNoteText}>📍 {locationName}</Text>
+        {count > 0 && (
+          <View style={styles.selectedRow}>
+            {selectedCrops.map((key) => {
+              const name = CROP_NAMES[key] ?? PLANTS_REQUIREMENTS[key]?.name ?? key;
+              return (
+                <PressableScale
+                  key={key}
+                  style={styles.selectedChip}
+                  onPress={() => toggleCrop(key)}
+                  accessibilityLabel={`Retirer ${name}`}
+                >
+                  <Text style={styles.selectedChipText}>{name}</Text>
+                  <Icon name="close" size={14} color={colors.primary} strokeWidth={2.5} />
+                </PressableScale>
+              );
+            })}
           </View>
-        ) : null}
+        )}
 
-        {/* Proposition selon sol, pH, pluviométrie */}
-        <View style={styles.section}>
-          <Text style={styles.label}>Proposition selon le sol et le climat</Text>
-          <Text style={styles.hint}>
-            Suggère des cultures adaptées au pH, à la pluviométrie et au sol de votre zone.
-          </Text>
-          <TouchableOpacity
-            style={[styles.irrigationRow, withIrrigation && styles.irrigationRowActive]}
-            onPress={() => { triggerHaptic(); setWithIrrigation((v) => !v); }}
-            activeOpacity={0.7}
-          >
-            <Text style={styles.irrigationLabel}>J'ajoute un système d'irrigation</Text>
-            <View style={[styles.checkbox, withIrrigation && styles.checkboxChecked]}>
-              {withIrrigation ? <Text style={styles.checkboxTick}>✓</Text> : null}
-            </View>
-          </TouchableOpacity>
-          <View style={styles.propositionCta}>
-            <Button
-              title={propositionLoading ? 'Chargement…' : 'Obtenir une proposition'}
-              onPress={runProposition}
-              fullWidth
-              disabled={propositionLoading}
-            />
-            {propositionLoading && (
-              <ActivityIndicator size="small" color={colors.primary} style={styles.loader} />
-            )}
-          </View>
-        </View>
-
-        {/* Cultures par catégorie */}
-        <View style={styles.section}>
-          <Text style={styles.label}>Culture(s)</Text>
-          <Text style={styles.hint}>Touchez pour sélectionner (plusieurs choix possibles)</Text>
-          {CALENDAR_CATEGORIES_MALI.map((cat) => (
-            <View key={cat.id} style={styles.categoryBlock}>
-              <Text style={styles.categoryTitle}>{cat.emoji} {cat.label}</Text>
-              <View style={styles.cropGrid}>
-                {cat.cultures.map((c) => {
-                  const isSelected = selectedCrops.includes(c.id);
-                  return (
-                    <TouchableOpacity
-                      key={c.id}
-                      style={[styles.cropItem, isSelected && styles.cropItemSelected]}
-                      onPress={() => toggleCrop(c.id)}
-                      activeOpacity={0.7}
-                    >
-                      <Text style={styles.cropIcon}>{c.emoji}</Text>
-                      <Text style={[styles.cropLabel, isSelected && styles.cropLabelSelected]} numberOfLines={1}>
-                        {isSelected ? '✓ ' : ''}{c.nom}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </View>
-          ))}
-        </View>
-
-        {/* Surface */}
-        <View style={styles.section}>
-          <Text style={styles.label}>Surface</Text>
-          <Text style={styles.hint}>Choisissez la taille de la parcelle</Text>
-          <View style={styles.surfaceRow}>
-            {SURFACE_PRESETS.map((preset) => (
-              <TouchableOpacity
-                key={preset.id}
-                style={[styles.surfaceBtn, surfacePreset === preset.id && styles.surfaceBtnSelected]}
-                onPress={() => selectSurface(preset.id)}
-                activeOpacity={0.7}
-              >
-                <Text style={[styles.surfaceBtnLabel, surfacePreset === preset.id && styles.surfaceBtnLabelSelected]}>
-                  {preset.label}
-                </Text>
-                <Text style={[styles.surfaceBtnDesc, surfacePreset === preset.id && styles.surfaceBtnLabelSelected]}>
-                  {preset.desc}
-                </Text>
-              </TouchableOpacity>
-            ))}
-            <TouchableOpacity
-              style={[styles.surfaceBtn, surfacePreset === 'autre' && styles.surfaceBtnSelected]}
-              onPress={() => selectSurface('autre')}
-              activeOpacity={0.7}
+        {!query && (
+          <View style={styles.suggestBox}>
+            <PressableScale
+              style={styles.checkRow}
+              onPress={() => { triggerHaptic(); setWithIrrigation((v) => !v); }}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: withIrrigation }}
             >
-              <Text style={[styles.surfaceBtnLabel, surfacePreset === 'autre' && styles.surfaceBtnLabelSelected]}>
-                Autre
-              </Text>
-            </TouchableOpacity>
-          </View>
-          {showCustomSurface && (
-            <TextInput
-              style={[styles.input, { marginTop: spacing.sm }]}
-              value={surfaceCustom}
-              onChangeText={setSurfaceCustom}
-              placeholder="Ex. 2,5 ha"
-              placeholderTextColor={colors.text.disabled}
-              keyboardType="decimal-pad"
+              <Text style={styles.checkLabel}>J'ai un système d'irrigation</Text>
+              <View style={[styles.checkbox, withIrrigation && styles.checkboxOn]}>
+                {withIrrigation ? <Icon name="check" size={16} color={colors.white} strokeWidth={3} /> : null}
+              </View>
+            </PressableScale>
+            <Button
+              title="Conseiller des cultures pour mon sol"
+              variant="outline"
+              onPress={runProposition}
+              loading={propositionLoading}
+              fullWidth
             />
-          )}
-        </View>
+          </View>
+        )}
 
-        <View style={styles.cta}>
-          <Button title="Lancer le diagnostic" onPress={launchDiagnostic} fullWidth />
-        </View>
+        {categories.map((cat) => (
+          <View key={cat.id} style={styles.category}>
+            <Text style={styles.categoryTitle}>{cat.label}</Text>
+            <View style={styles.cropGrid}>
+              {cat.cultures.map((c) => {
+                const on = selectedCrops.includes(c.id);
+                const advised = suggested.includes(c.id);
+                return (
+                  <PressableScale
+                    key={c.id}
+                    style={[styles.crop, on && styles.cropOn]}
+                    onPress={() => toggleCrop(c.id)}
+                    accessibilityState={{ selected: on }}
+                  >
+                    <Text style={[styles.cropName, on && styles.cropTextOn]} numberOfLines={2}>
+                      {c.nom}
+                    </Text>
+                    {advised && <Text style={[styles.advised, on && styles.advisedOn]}>Conseillé</Text>}
+                  </PressableScale>
+                );
+              })}
+            </View>
+          </View>
+        ))}
+
+        {categories.length === 0 && (
+          <Text style={styles.empty}>Aucune culture ne correspond à « {query} ».</Text>
+        )}
       </ScrollView>
+
+      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
+        <Text style={styles.footerLabel}>Taille du champ</Text>
+        <Segmented options={SURFACE_OPTIONS} value={surfacePreset} onChange={selectSurface} />
+        {surfacePreset === 'autre' && (
+          <TextInput
+            style={styles.input}
+            value={surfaceCustom}
+            onChangeText={setSurfaceCustom}
+            placeholder="Surface en hectares (ex. 2,5)"
+            placeholderTextColor={colors.gray[600]}
+            keyboardType="decimal-pad"
+          />
+        )}
+        <Button
+          title={count === 0 ? 'Choisissez une culture' : `Voir le résultat (${count})`}
+          onPress={launchDiagnostic}
+          disabled={count === 0}
+          fullWidth
+        />
+      </View>
     </KeyboardAvoidingView>
   );
 };
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
+  top: { paddingHorizontal: spacing.md, paddingBottom: spacing.sm, gap: spacing.sm },
+  title: { fontSize: 26, fontWeight: '700', letterSpacing: -0.5, color: colors.text.primary },
+  hint: { fontSize: 15, color: colors.text.secondary },
   scroll: { flex: 1 },
-  scrollContent: { padding: spacing.lg, paddingBottom: spacing.xxl },
-  backBtn: { alignSelf: 'flex-start', marginBottom: spacing.md },
-  backLabel: { fontSize: typography.body.fontSize, fontWeight: '600', color: colors.primary },
-  title: {
-    fontSize: typography.h2.fontSize,
-    fontWeight: typography.h2.fontWeight,
-    color: colors.text.primary,
-    marginBottom: spacing.xs,
-  },
-  subtitle: {
-    fontSize: typography.body.fontSize,
-    color: colors.text.secondary,
-    marginBottom: spacing.xl,
-  },
-  locationNote: { marginBottom: spacing.lg, padding: spacing.sm, backgroundColor: colors.gray[50], borderRadius: 8 },
-  locationNoteText: { fontSize: typography.bodySmall.fontSize, color: colors.text.secondary },
-  section: { marginBottom: spacing.xl },
-  label: { fontSize: typography.h4.fontSize, fontWeight: typography.h4.fontWeight, color: colors.text.primary, marginBottom: spacing.xs },
-  hint: { fontSize: typography.caption.fontSize, color: colors.text.secondary, marginBottom: spacing.sm },
-  irrigationRow: {
+  scrollContent: { paddingHorizontal: spacing.md, paddingBottom: spacing.lg, gap: spacing.md },
+  selectedRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  selectedChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: spacing.sm,
+    gap: 6,
+    minHeight: 40,
     paddingHorizontal: spacing.md,
-    backgroundColor: colors.white,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: colors.gray[200],
-    marginBottom: spacing.sm,
-    minHeight: MIN_TOUCH_SIZE,
+    borderRadius: 20,
+    backgroundColor: colors.tint,
   },
-  irrigationRowActive: { borderColor: colors.primary, backgroundColor: colors.primaryLight + '15' },
-  irrigationLabel: { fontSize: typography.body.fontSize, color: colors.text.primary, flex: 1 },
+  selectedChipText: { fontSize: 14, fontWeight: '600', color: colors.primary },
+  suggestBox: { gap: spacing.sm },
+  checkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 52,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.white,
+  },
+  checkLabel: { flex: 1, fontSize: 16, color: colors.text.primary },
   checkbox: {
-    width: 24,
-    height: 24,
-    borderRadius: 6,
+    width: 26,
+    height: 26,
+    borderRadius: 8,
     borderWidth: 2,
-    borderColor: colors.gray[300],
+    borderColor: colors.gray[400],
     alignItems: 'center',
     justifyContent: 'center',
   },
-  checkboxChecked: { backgroundColor: colors.primary, borderColor: colors.primary },
-  checkboxTick: { color: colors.white, fontSize: 14, fontWeight: '700' },
-  propositionCta: { marginTop: spacing.xs },
-  loader: { marginTop: spacing.sm },
-  categoryBlock: { marginBottom: spacing.lg },
-  categoryTitle: {
-    fontSize: typography.body.fontSize,
-    fontWeight: '600',
-    color: colors.text.primary,
-    marginBottom: spacing.sm,
-  },
+  checkboxOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  category: { gap: spacing.sm },
+  categoryTitle: { fontSize: 17, fontWeight: '700', color: colors.text.primary },
   cropGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  cropItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    minHeight: MIN_TOUCH_SIZE,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
-    backgroundColor: colors.white,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: colors.gray[200],
-    width: '48%',
-  },
-  cropItemSelected: { borderColor: colors.primary, backgroundColor: colors.primaryLight + '20' },
-  cropIcon: { fontSize: 22, marginRight: spacing.sm },
-  cropLabel: { fontSize: typography.body.fontSize, color: colors.text.primary, flex: 1 },
-  cropLabelSelected: { fontWeight: '600', color: colors.primaryDark },
-  surfaceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.sm },
-  surfaceBtn: {
-    minHeight: MIN_TOUCH_SIZE,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.lg,
-    backgroundColor: colors.white,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: colors.gray[200],
-    alignItems: 'center',
+  crop: {
+    width: '48.5%',
+    minHeight: 68,
     justifyContent: 'center',
-    minWidth: 72,
-  },
-  surfaceBtnSelected: { borderColor: colors.primary, backgroundColor: colors.primaryLight + '20' },
-  surfaceBtnLabel: { fontSize: typography.body.fontSize, fontWeight: '600', color: colors.text.primary },
-  surfaceBtnDesc: { fontSize: typography.caption.fontSize, color: colors.text.secondary, marginTop: 2 },
-  surfaceBtnLabelSelected: { color: colors.primaryDark },
-  input: {
-    backgroundColor: colors.white,
-    borderRadius: 12,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.md,
     borderWidth: 2,
-    borderColor: colors.gray[200],
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.lg,
-    fontSize: typography.body.fontSize,
+    borderColor: colors.line,
+    backgroundColor: colors.white,
+  },
+  cropOn: { borderColor: colors.primary, backgroundColor: colors.primary },
+  cropName: { fontSize: 16, fontWeight: '700', color: colors.text.primary },
+  cropTextOn: { color: colors.white },
+  advised: { fontSize: 13, color: colors.success, marginTop: 2 },
+  advisedOn: { color: colors.accent },
+  empty: { fontSize: 15, color: colors.text.secondary, textAlign: 'center', paddingVertical: spacing.lg },
+  footer: {
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.sm,
+    gap: spacing.sm,
+    backgroundColor: colors.background,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.line,
+  },
+  footerLabel: { fontSize: 15, fontWeight: '700', color: colors.text.primary },
+  input: {
+    minHeight: 52,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.field,
+    fontSize: 16,
     color: colors.text.primary,
   },
-  cta: { marginTop: spacing.lg },
 });
