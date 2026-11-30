@@ -19,6 +19,7 @@ export async function geocodePlace(query: string): Promise<GeocodeResult | null>
   if (!q) return null;
   const searchQuery = q.toLowerCase().includes('mali') ? q : `${q}, Mali`;
   const params = new URLSearchParams({
+    countrycodes: 'ml', // application réservée au Mali
     q: searchQuery,
     format: 'json',
     limit: '1',

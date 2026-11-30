@@ -13,6 +13,7 @@ import { MarketplaceProvider } from '@contexts/MarketplaceContext';
 import { AcademyProvider } from '@contexts/AcademyContext';
 import { AuthProvider } from '@contexts/AuthContext';
 import { LanguageProvider } from '@contexts/LanguageContext';
+import { LaunchAnimation } from '@components/common/LaunchAnimation';
 
 // Ignorer les warnings non bloquants (feature flags React Native)
 LogBox.ignoreLogs([
@@ -34,6 +35,7 @@ export default function App() {
               <CartProvider>
                 <Navigator />
                 <StatusBar style="auto" />
+                <LaunchAnimation />
               </CartProvider>
             </AcademyProvider>
           </MarketplaceProvider>

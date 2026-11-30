@@ -1,6 +1,6 @@
 // Écran de sélection du terrain — OpenStreetMap (WebView) + 4 modes de localisation
 
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -22,6 +22,7 @@ import { colors, radius, spacing } from '@theme';
 import { Button, Icon, PressableScale, SearchField, Segmented } from '@components/common';
 import { useTabBarSpace } from '@navigation/useTabBarSpace';
 import { geocodePlace } from '@services/geocoding';
+import { searchLocalities, type Locality } from '@services/geocoding/localities';
 import { xyToLatLng, type UtmZone } from '@utils/utmToLatLng';
 import { triggerHaptic } from '@utils/haptics';
 
@@ -60,7 +61,8 @@ const buildMapHtml = (lat: number, lng: number, zoom: number) => `
 
 export const DiagnosticMapScreen: React.FC = () => {
   const webViewRef = useRef<WebView>(null);
-  const skipNameReset = useRef(false);
+  // Lieu choisi dans la recherche : son nom reste tant que le repère est proche (« any » = position inconnue)
+  const anchor = useRef<{ lat: number; lng: number } | 'any' | null>(null);
   const [marker, setMarker]         = useState<{ lat: number; lng: number } | null>(null);
   const [showCoords, setShowCoords] = useState(false);
   const [coordMode, setCoordMode]   = useState<CoordMode>('gps');
@@ -100,9 +102,13 @@ export const DiagnosticMapScreen: React.FC = () => {
     try {
       const { lat, lng } = JSON.parse(e.nativeEvent.data);
       setMarker({ lat, lng });
-      // Un nouveau repère annule le nom trouvé par la recherche
-      setPlaceName((name) => (skipNameReset.current ? name : undefined));
-      skipNameReset.current = false;
+      // Un repère posé loin du lieu cherché ne garde pas son nom (≈ 15 km)
+      const a = anchor.current;
+      const near = a === 'any' || (a != null && Math.hypot(a.lat - lat, a.lng - lng) < 0.14);
+      if (!near) {
+        anchor.current = null;
+        setPlaceName(undefined);
+      }
     } catch {}
   }, []);
 
@@ -118,6 +124,7 @@ export const DiagnosticMapScreen: React.FC = () => {
       const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
       const { latitude, longitude } = loc.coords;
       setPlaceName(undefined);
+      anchor.current = null;
       setMarker({ lat: latitude, lng: longitude });
       moveMapTo(latitude, longitude);
     } catch {
@@ -137,7 +144,8 @@ export const DiagnosticMapScreen: React.FC = () => {
       if (result) {
         setMarker({ lat: result.lat, lng: result.lng });
         setPlaceName(q);
-        skipNameReset.current = true;
+        anchor.current = { lat: result.lat, lng: result.lng };
+        setSearchQuery('');
         moveMapTo(result.lat, result.lng);
       } else {
         Alert.alert('Introuvable', `Aucun résultat pour « ${q} ».`);
@@ -148,6 +156,44 @@ export const DiagnosticMapScreen: React.FC = () => {
       setLoadingGeo(false);
     }
   }, [searchQuery, moveMapTo]);
+
+  const suggestions = useMemo(() => searchLocalities(searchQuery), [searchQuery]);
+  const searching = searchQuery.trim().length >= 2;
+
+  const selectLocality = useCallback(
+    (place: Locality) => {
+      Keyboard.dismiss();
+      triggerHaptic();
+      setSearchQuery('');
+      const label = place.isCommune ? place.name : `${place.name}, ${place.commune}`;
+      setPlaceName(label);
+
+      if (place.position && !place.isCommune) {
+        anchor.current = place.position;
+        setMarker(place.position);
+        moveMapTo(place.position.lat, place.position.lng);
+        return;
+      }
+
+      // Commune ou village sans position : on montre la zone, l'agriculteur touche son champ
+      const zone = place.position ?? place.communeCentre;
+      anchor.current = zone ?? 'any';
+      setMarker(null);
+      const view = zone ? `map.setView([${zone.lat},${zone.lng}],12);` : '';
+      webViewRef.current?.injectJavaScript(
+        `if(marker){map.removeLayer(marker);marker=null;} ${view} true;`
+      );
+      if (!place.isCommune) {
+        Alert.alert(
+          'Position à préciser',
+          zone
+            ? `La position de ${place.name} n’est pas connue. La carte montre la commune de ${place.commune} : touchez votre champ.`
+            : `La position de ${place.name} n’est pas connue. Zoomez sur la carte et touchez votre champ.`
+        );
+      }
+    },
+    [moveMapTo]
+  );
 
   const applyGps = useCallback(() => {
     const lat = parseFloat(latInput.replace(',', '.').trim());
@@ -226,7 +272,7 @@ export const DiagnosticMapScreen: React.FC = () => {
         </View>
       </View>
 
-      <View style={[styles.panel, { paddingBottom: bottomSpace }]}>
+      <View style={[styles.panel, searching && styles.panelSearching, { paddingBottom: bottomSpace }]}>
         <ScrollView
           style={styles.panelScroll}
           contentContainerStyle={styles.panelContent}
@@ -240,37 +286,60 @@ export const DiagnosticMapScreen: React.FC = () => {
               : 'Touchez la carte pour poser le repère.'}
           </Text>
 
-          <Button
-            title="Utiliser ma position"
-            variant="outline"
-            onPress={goToMyPosition}
-            loading={loadingPos}
-            disabled={!mapReady}
-            fullWidth
-          />
-
           <View style={styles.row}>
             <SearchField
               style={styles.flex}
               value={searchQuery}
               onChangeText={setSearchQuery}
-              onSubmitEditing={searchPlace}
-              placeholder="Village ou ville"
+              onSubmitEditing={() => (suggestions.length ? Keyboard.dismiss() : searchPlace())}
+              placeholder="Village, quartier ou commune"
             />
-            {loadingGeo ? (
-              <ActivityIndicator color={colors.primary} />
-            ) : searchQuery.trim() ? (
-              <PressableScale style={styles.smallBtn} onPress={searchPlace}>
-                <Text style={styles.smallBtnText}>Chercher</Text>
-              </PressableScale>
-            ) : null}
+            {loadingGeo && <ActivityIndicator color={colors.primary} />}
           </View>
 
-          <PressableScale style={styles.link} onPress={() => setShowCoords((v) => !v)}>
-            <Text style={styles.linkText}>{showCoords ? 'Masquer les coordonnées' : "J'ai des coordonnées"}</Text>
-          </PressableScale>
+          {searching ? (
+            <>
+              <View style={styles.results}>
+                {suggestions.map((place) => (
+                  <PressableScale
+                    key={place.id}
+                    style={styles.result}
+                    scaleTo={0.99}
+                    onPress={() => selectLocality(place)}
+                    disabled={!mapReady}
+                  >
+                    <Text style={styles.resultName}>{place.name}</Text>
+                    <Text style={styles.resultMeta}>
+                      {place.isCommune ? 'Commune' : `Commune de ${place.commune}`} · {place.region}
+                      {!place.isCommune && !place.position ? ' · à placer sur la carte' : ''}
+                    </Text>
+                  </PressableScale>
+                ))}
+                <PressableScale style={styles.result} onPress={searchPlace}>
+                  <Text style={styles.resultMeta}>
+                    {suggestions.length ? 'Pas dans la liste ?' : 'Aucune localité trouvée.'} Chercher « {searchQuery.trim()} » en ligne
+                  </Text>
+                </PressableScale>
+              </View>
+              <Text style={styles.source}>Localités : RGPH5 (INSTAT) · Positions : GeoNames, OpenStreetMap</Text>
+            </>
+          ) : (
+            <>
+              <Button
+                title="Utiliser ma position"
+                variant="outline"
+                onPress={goToMyPosition}
+                loading={loadingPos}
+                disabled={!mapReady}
+                fullWidth
+              />
+              <PressableScale style={styles.link} onPress={() => setShowCoords((v) => !v)}>
+                <Text style={styles.linkText}>{showCoords ? 'Masquer les coordonnées' : "J'ai des coordonnées"}</Text>
+              </PressableScale>
+            </>
+          )}
 
-          {showCoords && (
+          {showCoords && !searching && (
             <View style={styles.coords}>
               <Segmented
                 options={[
@@ -378,19 +447,24 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 28,
     paddingTop: spacing.md,
   },
+  panelSearching: { maxHeight: '85%' },
+  results: { borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' },
+  result: {
+    minHeight: 56,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.line,
+  },
+  resultName: { fontSize: 16, fontWeight: '700', color: colors.text.primary },
+  resultMeta: { fontSize: 13, color: colors.text.secondary },
+  source: { fontSize: 11, color: colors.text.secondary, textAlign: 'center' },
   panelScroll: { flexGrow: 0, flexShrink: 1 },
   panelContent: { paddingHorizontal: spacing.md, gap: spacing.sm },
   title: { fontSize: 24, fontWeight: '700', letterSpacing: -0.4, color: colors.text.primary },
   help: { fontSize: 15, color: colors.text.secondary },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  smallBtn: {
-    minHeight: 52,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.md,
-    backgroundColor: colors.primary,
-    justifyContent: 'center',
-  },
-  smallBtnText: { color: colors.white, fontSize: 15, fontWeight: '700' },
   link: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   linkText: { fontSize: 15, color: colors.text.secondary, textDecorationLine: 'underline' },
   coords: { gap: spacing.sm, paddingBottom: spacing.sm },

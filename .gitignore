@@ -91,3 +91,6 @@ functions/lib/
 # Logs
 *.log
 .env*.local
+
+# Répertoire source (13 Mo), inutile dans le dépôt
+repertoire-localites-mali-*.pdf

@@ -1,8 +1,9 @@
 // Service pour récupérer les données de sol.
-// Priorité : 1) iSDA via Vercel, 2) iSDA direct (app, si identifiants .env), 3) GEE, 4) SoilGrids REST, 5) défaut.
+// Priorité : 1) iSDA via Vercel, 2) GEE via Vercel, 3) SoilGrids REST, 4) défaut.
+// Les identifiants iSDA restent sur le serveur : l'application ne les contient pas.
 // Doc : docs/APIS_DONNEES.md, cahier_de_api.md, docs/EARTH_ENGINE_SETUP.md
-import { API_URL, ISDA_USERNAME, ISDA_PASSWORD } from 'react-native-dotenv';
-import { determineSoilTexture, fetchIsdaSoilAtPoint, normalizeBackendSoilPayload } from './isdasoil';
+import { getApiBaseUrl } from '@config/apiBase';
+import { determineSoilTexture, normalizeBackendSoilPayload } from './isdasoil';
 
 const SOILGRIDS_REST_AVAILABLE = false;
 
@@ -67,11 +68,6 @@ function extractLayerValue(layer: SoilGridsLayer): number | null {
 
 const USER_AGENT = 'SeneGundo/1.0 (agri-mali; +https://github.com)';
 
-function getApiBaseUrl(): string | null {
-  const url = typeof API_URL === 'string' && API_URL && !API_URL.includes('example.com') ? API_URL.trim() : null;
-  return url ? url.replace(/\/$/, '') : null;
-}
-
 async function fetchSoilFromBackend(path: string, lat: number, lng: number): Promise<SoilData | null> {
   const baseUrl = getApiBaseUrl();
   if (!baseUrl) return null;
@@ -90,21 +86,13 @@ async function fetchSoilFromBackend(path: string, lat: number, lng: number): Pro
 /**
  * Récupère les données de sol pour une coordonnée donnée.
  * 1) iSDAsoil via /api/getSoilFromISDA (Vercel)
- * 2) iSDAsoil direct (si ISDA_USERNAME / ISDA_PASSWORD dans .env)
- * 3) Google Earth Engine via /api/getSoilFromGEE
- * 4) SoilGrids REST si rétabli
- * 5) DEFAULT_SOIL
+ * 2) Google Earth Engine via /api/getSoilFromGEE
+ * 3) SoilGrids REST si rétabli
+ * 4) DEFAULT_SOIL
  */
 export async function fetchSoilData(lat: number, lng: number): Promise<SoilData> {
   const fromIsdaProxy = await fetchSoilFromBackend('/api/getSoilFromISDA', lat, lng);
   if (fromIsdaProxy) return fromIsdaProxy;
-
-  const isdaUser = typeof ISDA_USERNAME === 'string' ? ISDA_USERNAME.trim() : '';
-  const isdaPass = typeof ISDA_PASSWORD === 'string' ? ISDA_PASSWORD.trim() : '';
-  if (isdaUser && isdaPass) {
-    const fromIsdaDirect = await fetchIsdaSoilAtPoint(lat, lng, isdaUser, isdaPass);
-    if (fromIsdaDirect) return fromIsdaDirect;
-  }
 
   const fromGee = await fetchSoilFromBackend('/api/getSoilFromGEE', lat, lng);
   if (fromGee) return fromGee;

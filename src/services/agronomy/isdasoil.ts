@@ -237,7 +237,7 @@ async function fetchIsdaSoilProperty(
 }
 
 /**
- * Appel direct iSDAsoil pour un point (lat, lng). Utilisé par l’app si le proxy Vercel est absent.
+ * Appel iSDAsoil pour un point (lat, lng). Réservé au serveur (/api/getSoilFromISDA).
  */
 export async function fetchIsdaSoilAtPoint(
   lat: number,
