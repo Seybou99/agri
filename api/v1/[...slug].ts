@@ -52,7 +52,12 @@ export default async function handler(
     return;
   }
 
-  const slug = (req.query.slug as string[]) ?? [];
+  // Hors Next.js, Vercel ne remplit pas query.slug : on lit le chemin demandé
+  const slug = (req.url ?? '')
+    .split('?')[0]
+    .replace(/^\/api\/v1\/?/, '')
+    .split('/')
+    .filter(Boolean);
   const [segment, segment2] = slug;
 
   // GET /api/v1/cultures (liste)

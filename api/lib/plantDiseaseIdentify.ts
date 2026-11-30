@@ -52,9 +52,15 @@ function mapPlantNetPayload(payload: Record<string, unknown>): UnifiedDiseaseRes
   };
 }
 
-async function tryPlantNet(
-  images: PlantNetImageInput[]
-): Promise<{ ok: true; data: UnifiedDiseaseResponse } | { ok: false; quotaExceeded: boolean; detail?: unknown }> {
+/** Un seul type à champs facultatifs : compile avec ou sans le mode strict de TypeScript. */
+interface PlantNetAttempt {
+  ok: boolean;
+  data?: UnifiedDiseaseResponse;
+  quotaExceeded?: boolean;
+  detail?: unknown;
+}
+
+async function tryPlantNet(images: PlantNetImageInput[]): Promise<PlantNetAttempt> {
   const apiKey = process.env.PLANTNET_API_KEY ?? process.env.PLANTNET_KEY;
   if (!apiKey) {
     return { ok: false, quotaExceeded: true };

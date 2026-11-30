@@ -7,6 +7,7 @@
  */
 
 import * as ee from '@google/earthengine';
+import { determineSoilTexture } from '../../src/services/agronomy/isdasoil';
 
 const SCALE_M = 250;
 
@@ -79,14 +80,6 @@ function ensureEEInitialized(): Promise<void> {
   });
 }
 
-function textureFromTriangle(sand: number, clay: number, silt: number): string {
-  if (sand > 70 && clay < 20) return 'sableux';
-  if (clay > 40) return 'argileux';
-  if (sand > 50 && sand < 70 && clay < 20) return 'limono-sableux';
-  if (silt > 50) return 'limoneux';
-  return 'limoneux';
-}
-
 function num(val: unknown): number {
   const n = Number(val);
   return Number.isNaN(n) ? 0 : n;
@@ -156,7 +149,7 @@ export async function fetchSoilFromGEE(
           nitrogen: nVal,
           phosphorus: DEFAULT.phosphorus,
           potassium: DEFAULT.potassium,
-          texture: textureFromTriangle(sandVal, clayVal, siltVal),
+          texture: determineSoilTexture(sandVal, clayVal, siltVal),
         });
       }
     );
