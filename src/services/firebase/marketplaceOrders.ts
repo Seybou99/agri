@@ -1,14 +1,13 @@
 import {
   collection,
-  addDoc,
   getDocs,
   query,
   where,
   orderBy,
-  serverTimestamp,
   Timestamp,
 } from 'firebase/firestore';
-import { db, isFirebaseConfigured } from '@config/firebase';
+import { db } from '@config/firebase';
+import { postAsUser } from '@services/authApi';
 import type {
   MarketplaceOrder,
   MarketplaceSale,
@@ -52,59 +51,14 @@ function mapSale(id: string, data: Record<string, unknown>): MarketplaceSale {
   };
 }
 
-function groupItemsBySeller(items: MarketplaceOrderLine[]): Map<string, MarketplaceOrderLine[]> {
-  const map = new Map<string, MarketplaceOrderLine[]>();
-  for (const line of items) {
-    const list = map.get(line.sellerId) ?? [];
-    list.push(line);
-    map.set(line.sellerId, list);
-  }
-  return map;
-}
-
+/** Commande enregistrée par le serveur (prix et stock vérifiés, stock décompté) */
 export async function placeMarketplaceOrder(
   input: PlaceMarketplaceOrderInput
 ): Promise<MarketplaceOrder> {
-  if (!isFirebaseConfigured() || !db) {
-    throw new Error('Firebase non configuré.');
-  }
-  const firestore = db;
-
-  const payload = {
-    buyerId: input.buyerId,
-    buyerDisplayName: input.buyerDisplayName,
-    items: input.items,
-    totalAmount: input.totalAmount,
-    paymentMethod: input.paymentMethod,
-    deliveryAddress: input.deliveryAddress,
-    phoneNumber: input.phoneNumber ?? '',
-    status: 'completed' as MarketplaceOrderStatus,
-    createdAt: serverTimestamp(),
-  };
-
-  const orderRef = await addDoc(collection(firestore, ORDERS), payload);
-
-  const bySeller = groupItemsBySeller(input.items);
-  const salePromises = [...bySeller.entries()].map(([sellerId, lines]) => {
-    const sellerName = lines[0]?.sellerDisplayName ?? 'Vendeur';
-    const saleTotal = lines.reduce((s, l) => s + l.lineTotal, 0);
-    return addDoc(collection(firestore, SALES), {
-      orderId: orderRef.id,
-      buyerId: input.buyerId,
-      buyerDisplayName: input.buyerDisplayName,
-      sellerId,
-      sellerDisplayName: sellerName,
-      items: lines,
-      totalAmount: saleTotal,
-      status: 'completed',
-      createdAt: serverTimestamp(),
-    });
-  });
-  await Promise.all(salePromises);
-
-  return mapOrder(orderRef.id, {
-    ...payload,
-    createdAt: Timestamp.now(),
+  const created = await postAsUser<Record<string, unknown>>('/api/v1/orders', input);
+  return mapOrder(String(created.id), {
+    ...created,
+    createdAt: Timestamp.fromDate(new Date(String(created.createdAt))),
   });
 }
 

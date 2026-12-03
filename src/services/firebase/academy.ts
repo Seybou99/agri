@@ -12,6 +12,7 @@ import {
   Timestamp,
 } from 'firebase/firestore';
 import { db, isFirebaseConfigured } from '@config/firebase';
+import { postAsUser } from '@services/authApi';
 import type {
   AcademyGuide,
   AcademyGuideContent,
@@ -169,29 +170,11 @@ export async function hasPurchasedGuide(
   return !snap.empty;
 }
 
-export async function createAcademyOrder(params: {
-  buyerId: string;
-  buyerDisplayName: string;
-  sellerId: string;
-  sellerDisplayName: string;
-  guideId: string;
-  guideTitle: string;
-  amount: number;
-  isFree: boolean;
-}): Promise<AcademyOrder> {
-  if (!db) throw new Error('Firebase non configuré.');
-
-  const already = await hasPurchasedGuide(params.buyerId, params.guideId);
-  if (already) {
-    throw new Error('Vous possédez déjà ce guide.');
-  }
-
-  const payload = {
-    ...params,
-    status: 'completed' as AcademyOrderStatus,
-    createdAt: serverTimestamp(),
-  };
-
-  const ref = await addDoc(collection(db, ORDERS), payload);
-  return mapOrder(ref.id, { ...params, status: 'completed', createdAt: Timestamp.now() });
+/** Achat enregistré par le serveur : gratuit → accès immédiat, payant → en attente de paiement */
+export async function createAcademyOrder(guideId: string): Promise<AcademyOrder> {
+  const created = await postAsUser<Record<string, unknown>>('/api/v1/academy/orders', { guideId });
+  return mapOrder(String(created.id), {
+    ...created,
+    createdAt: Timestamp.fromDate(new Date(String(created.createdAt))),
+  });
 }

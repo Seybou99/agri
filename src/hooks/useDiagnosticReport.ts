@@ -35,7 +35,7 @@ export function useDiagnosticReport(
   lat: number | undefined,
   lng: number | undefined,
   crops: string[],
-  options?: { parcelId?: string }
+  options?: { parcelId?: string; irrigated?: boolean }
 ): DiagnosticReportState & { refetch: () => Promise<void> } {
   const [soil, setSoil] = useState<SoilData | null>(null);
   const [climate, setClimate] = useState<ClimateData | null>(null);
@@ -46,6 +46,7 @@ export function useDiagnosticReport(
   const [error, setError] = useState<string | null>(null);
   const [fromCache, setFromCache] = useState(false);
   const cacheHydrated = useRef(false);
+  const irrigated = Boolean(options?.irrigated);
 
   const applyCachedReport = useCallback(async (): Promise<boolean> => {
     const parcelId = options?.parcelId;
@@ -81,7 +82,7 @@ export function useDiagnosticReport(
       for (const key of crops) {
         const plant = PLANTS_REQUIREMENTS[key];
         if (plant) {
-          matching[key] = calculateSuitabilityScore(plant, soilData, climateData);
+          matching[key] = calculateSuitabilityScore(plant, soilData, climateData, { irrigated });
         }
       }
       setMatchingByCrop(matching);
@@ -90,7 +91,7 @@ export function useDiagnosticReport(
       for (const key of AVAILABLE_CROPS) {
         const plant = PLANTS_REQUIREMENTS[key];
         if (plant) {
-          const result = calculateSuitabilityScore(plant, soilData, climateData);
+          const result = calculateSuitabilityScore(plant, soilData, climateData, { irrigated });
           allScores.push({ key, name: plant.name, result });
         }
       }
@@ -113,7 +114,7 @@ export function useDiagnosticReport(
     } finally {
       setLoading(false);
     }
-  }, [lat, lng, crops.join(','), applyCachedReport]);
+  }, [lat, lng, crops.join(','), irrigated, applyCachedReport]);
 
   useEffect(() => {
     cacheHydrated.current = false;

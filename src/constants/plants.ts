@@ -51,6 +51,7 @@ export const PLANTS_REQUIREMENTS: Record<string, PlantRequirements> = {
       max: 35,
     },
     commonDiseases: ['Mildiou', 'Pourriture blanche', 'Thrips'],
+    counterSeason: true,
     notes: 'L\'oignon nécessite des températures nocturnes fraîches pour la bulbaison.',
     seedTypes: ['Violet de Galmi', 'Oignon blanc de Soumpi', 'Texas Early Grano', 'Red Creole'],
     practicalTips: [
@@ -85,6 +86,7 @@ export const PLANTS_REQUIREMENTS: Record<string, PlantRequirements> = {
       max: 40,
     },
     commonDiseases: ['Mildiou', 'Alternariose', 'Flétrissement bactérien'],
+    counterSeason: true,
     notes: 'La tomate nécessite un apport régulier en eau et un sol riche en matière organique.',
     seedTypes: ['Roma VF', 'Moneymaker', 'Tropimech', 'Tomate locale Mali (Tounvè)'],
     practicalTips: [
@@ -195,6 +197,63 @@ export const PLANTS_REQUIREMENTS: Record<string, PlantRequirements> = {
       'Rotation avec céréales (mil, sorgho) pour limiter maladies et nématodes.',
     ],
   },
+
+  // Fiches ajoutées : valeurs agronomiques générales du Sahel, À FAIRE VALIDER par un agronome (IER, DRA)
+  mil: {
+    name: 'Mil',
+    scientificName: 'Pennisetum glaucum',
+    soil: { phMin: 5.0, phMax: 7.5, preferredTexture: 'sableux', drainage: 'bon' },
+    climate: { tempMin: 22, tempMax: 36, rainfallMin: 350, rainfallMax: 900 },
+    waterNeeds: 'faible',
+    growingSeason: { start: 'juin', cycleLengthMonths: 4 },
+    // Rendement paysan moyen : 0,96 t/ha (CPS/SDR 2015-2016)
+    yieldRange: { min: 0.6, max: 1.3 },
+    commonDiseases: ['Mildiou (Sclerospora)', 'Charbon', 'Striga'],
+    notes: 'Culture pluviale très résistante à la sécheresse, adaptée aux sols sableux pauvres.',
+    seedTypes: ['Variétés améliorées de l’IER adaptées à votre zone (demandez au service agricole)'],
+    practicalTips: [
+      'Semis en poquets dès une pluie utile (environ 20 mm).',
+      'Démariage à 2–3 plants par poquet, sarclage précoce.',
+      'Fumure organique ou microdose d’engrais au poquet pour améliorer le rendement.',
+    ],
+  },
+
+  sorgho: {
+    name: 'Sorgho',
+    scientificName: 'Sorghum bicolor',
+    soil: { phMin: 5.5, phMax: 8.0, preferredTexture: 'limoneux', drainage: 'moyen' },
+    climate: { tempMin: 22, tempMax: 36, rainfallMin: 450, rainfallMax: 1200 },
+    waterNeeds: 'faible',
+    growingSeason: { start: 'juin', cycleLengthMonths: 5 },
+    // Rendement paysan moyen : 1,05 t/ha (CPS/SDR 2015-2016)
+    yieldRange: { min: 0.7, max: 1.5 },
+    commonDiseases: ['Moisissure des grains', 'Charbon', 'Striga'],
+    notes: 'Supporte mieux que le maïs les sols lourds et les irrégularités de pluie.',
+    seedTypes: ['Variétés améliorées de l’IER adaptées à votre zone (demandez au service agricole)'],
+    practicalTips: [
+      'Semis en début d’hivernage, écartement d’environ 80 × 40 cm.',
+      'Lutte contre le striga : rotation avec le niébé ou l’arachide, fumure organique.',
+      'Récolter à maturité complète des grains pour limiter les moisissures.',
+    ],
+  },
+
+  niebe: {
+    name: 'Niébé',
+    scientificName: 'Vigna unguiculata',
+    soil: { phMin: 5.5, phMax: 7.5, preferredTexture: 'limono-sableux', drainage: 'bon' },
+    climate: { tempMin: 20, tempMax: 35, rainfallMin: 300, rainfallMax: 1000 },
+    waterNeeds: 'faible',
+    growingSeason: { start: 'juillet', cycleLengthMonths: 3 },
+    yieldRange: { min: 0.4, max: 1.0 },
+    commonDiseases: ['Thrips', 'Pucerons', 'Bruches (au stockage)'],
+    notes: 'Légumineuse qui enrichit le sol en azote ; bonne culture d’association avec le mil.',
+    seedTypes: ['Variétés améliorées de l’IER adaptées à votre zone (demandez au service agricole)'],
+    practicalTips: [
+      'Semis après les premières grosses pluies, seul ou en association avec le mil ou le sorgho.',
+      'Surveiller les insectes à la floraison.',
+      'Sécher et stocker les graines en sacs hermétiques contre les bruches.',
+    ],
+  },
 };
 
 // Liste des cultures disponibles pour les menus déroulants
@@ -207,4 +266,7 @@ export const CROP_ICONS: Record<string, string> = {
   maïs: '🌽',
   riz: '🍚',
   arachide: '🥜',
+  mil: '🌾',
+  sorgho: '🌾',
+  niebe: '🫘',
 };

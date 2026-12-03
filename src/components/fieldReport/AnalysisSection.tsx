@@ -166,6 +166,10 @@ export const AnalysisSection: React.FC<AnalysisSectionProps> = ({
     <View style={[styles.container, style]}>
       <SearchField value={query} onChangeText={setQuery} placeholder="Chercher une culture" />
 
+      <Text style={styles.validation}>
+        Classement calculé à partir de fiches de cultures pas encore validées par un agronome : utilisez-le comme une aide.
+      </Text>
+
       {soil && isDefaultSoilData(soil) && (
         <Text style={styles.warning}>Classement établi avec des valeurs de sol estimées.</Text>
       )}
@@ -225,6 +229,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   title: { fontSize: 18, fontWeight: '700', color: colors.text.primary, marginTop: spacing.sm },
   empty: { fontSize: 16, color: colors.text.secondary, textAlign: 'center', paddingVertical: spacing.xl },
+  validation: { fontSize: 13, lineHeight: 18, color: colors.text.secondary },
   warning: {
     padding: spacing.md,
     borderRadius: radius.md,

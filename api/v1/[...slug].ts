@@ -2,7 +2,7 @@
  * Handler unique pour rester sous la limite de 12 fonctions (plan Hobby Vercel).
  * Routes : GET /api/v1/cultures, GET /api/v1/cultures/:id, GET /api/v1/calendar,
  *         GET /api/v1/profitability, GET /api/v1/icons, POST /api/v1/recommendations,
- *         POST /api/v1/plantnet/diseases.
+ *         POST /api/v1/plantnet/diseases, POST /api/v1/orders, POST /api/v1/academy/orders.
  */
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
@@ -16,6 +16,7 @@ import {
   getCultureById,
 } from '../_data/cultures';
 import { handlePlantDiseaseIdentify } from '../_lib/plantDiseaseIdentify';
+import { handleAcademyOrder, handleMarketplaceOrder } from '../_lib/orders';
 
 function simpleScore(
   solType: string | undefined,
@@ -117,6 +118,18 @@ export default async function handler(
   // GET /api/v1/icons
   if (segment === 'icons' && req.method === 'GET') {
     return res.status(200).json({ data: ICONS });
+  }
+
+  // POST /api/v1/orders — commande du Marché (prix et stock vérifiés par le serveur)
+  if (segment === 'orders' && segment2 === undefined && req.method === 'POST') {
+    await handleMarketplaceOrder(req, res);
+    return;
+  }
+
+  // POST /api/v1/academy/orders — achat ou ajout d'un guide
+  if (segment === 'academy' && segment2 === 'orders' && req.method === 'POST') {
+    await handleAcademyOrder(req, res);
+    return;
   }
 
   // POST /api/v1/plantnet/diseases — maladies (Pl@ntNet → Kindwise si quota)

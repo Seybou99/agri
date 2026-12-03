@@ -95,15 +95,11 @@ export const DiagnosticConfigScreen: React.FC = () => {
         fetchSoilData(lat, lng),
         fetchClimateData(lat, lng),
       ]);
-      const climateForScoring = withIrrigation && climateData.annualRainfall < PLUVIOMETRY_LOW_MM
-        ? { ...climateData, annualRainfall: Math.max(climateData.annualRainfall, 800) }
-        : climateData;
-
       const scored: { key: string; score: number; name: string }[] = [];
       for (const key of AVAILABLE_CROPS) {
         const plant = PLANTS_REQUIREMENTS[key];
         if (plant) {
-          const result = calculateSuitabilityScore(plant, soilData, climateForScoring);
+          const result = calculateSuitabilityScore(plant, soilData, climateData, { irrigated: withIrrigation });
           scored.push({ key, score: result.score, name: plant.name });
         }
       }
@@ -116,7 +112,7 @@ export const DiagnosticConfigScreen: React.FC = () => {
       if (rain < PLUVIOMETRY_LOW_MM && !withIrrigation) {
         Alert.alert(
           'Proposition appliquée',
-          `Pluviométrie faible (${Math.round(rain)} mm/an) pour cette zone. Activez « Avec irrigation » pour inclure des cultures plus exigeantes en eau.`,
+          `Pluviométrie faible (${Math.round(rain)} mm/an) pour cette zone. Cochez « J’irrigue mes cultures » si vous avez un point d’eau.`,
           [{ text: 'OK' }]
         );
       }
@@ -165,6 +161,7 @@ export const DiagnosticConfigScreen: React.FC = () => {
 
     const rootNav = navigation.getParent?.() ?? navigation;
     (rootNav as any).navigate('FieldReport', {
+      irrigated: withIrrigation,
       parcelId,
       crops: selectedCrops,
       surface: surfaceNum,
@@ -172,7 +169,7 @@ export const DiagnosticConfigScreen: React.FC = () => {
       lng,
       locationName,
     });
-  }, [selectedCrops, getSurfaceHa, lat, lng, locationName, navigation]);
+  }, [selectedCrops, getSurfaceHa, lat, lng, locationName, navigation, withIrrigation]);
 
   const categories = useMemo(() => {
     const q = normalizeSearch(query);
@@ -234,7 +231,10 @@ export const DiagnosticConfigScreen: React.FC = () => {
               accessibilityRole="checkbox"
               accessibilityState={{ checked: withIrrigation }}
             >
-              <Text style={styles.checkLabel}>J'ai un système d'irrigation</Text>
+              <View style={styles.flex}>
+                <Text style={styles.checkLabel}>J’irrigue mes cultures</Text>
+                <Text style={styles.hint}>Puits, forage, fleuve… Change le verdict des cultures de saison sèche.</Text>
+              </View>
               <View style={[styles.checkbox, withIrrigation && styles.checkboxOn]}>
                 {withIrrigation ? <Icon name="check" size={16} color={colors.white} strokeWidth={3} /> : null}
               </View>
@@ -330,7 +330,8 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     backgroundColor: colors.white,
   },
-  checkLabel: { flex: 1, fontSize: 16, color: colors.text.primary },
+  checkLabel: { fontSize: 16, color: colors.text.primary },
+  flex: { flex: 1 },
   checkbox: {
     width: 26,
     height: 26,

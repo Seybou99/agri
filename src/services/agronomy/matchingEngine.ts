@@ -40,10 +40,16 @@ export interface MatchingResult {
 /**
  * Calcule le score d'aptitude d'un terrain pour une culture donnée
  */
+export interface MatchingOptions {
+  /** L'agriculteur dispose d'un système d'irrigation */
+  irrigated?: boolean;
+}
+
 export function calculateSuitabilityScore(
   plantRequirements: PlantRequirements,
   soilData: SoilData,
-  climateData: ClimateData
+  climateData: ClimateData,
+  options: MatchingOptions = {}
 ): MatchingResult {
   const alerts: string[] = [];
   const recommendations: string[] = [];
@@ -55,10 +61,12 @@ export function calculateSuitabilityScore(
   const climateScore = calculateClimateScore(plantRequirements, climateData, alerts, recommendations);
   
   // 3. Score hydrique (20% du score total)
-  const waterScore = calculateWaterScore(plantRequirements, climateData, alerts, recommendations);
+  const waterScore = calculateWaterScore(plantRequirements, climateData, alerts, recommendations, options);
   
   // Score final pondéré
-  const finalScore = (soilScore * 0.4) + (climateScore * 0.4) + (waterScore * 0.2);
+  let finalScore = (soilScore * 0.4) + (climateScore * 0.4) + (waterScore * 0.2);
+  // Sans eau, une culture de saison sèche ne peut pas réussir, quel que soit le sol
+  if (plantRequirements.counterSeason && !options.irrigated) finalScore = Math.min(finalScore, 4);
   
   // Déterminer le niveau d'aptitude
   let suitability: SuitabilityLevel;
@@ -236,29 +244,41 @@ function calculateWaterScore(
   plant: PlantRequirements,
   climate: ClimateData,
   alerts: string[],
-  recommendations: string[]
+  recommendations: string[],
+  { irrigated = false }: MatchingOptions
 ): number {
+  // Avec irrigation, la pluie ne limite plus la culture
+  if (irrigated) {
+    addIrrigationAdvice(plant, recommendations);
+    return 10;
+  }
+
+  // Culture de saison sèche : la pluie de l'hivernage ne la concerne pas, l'irrigation est indispensable
+  if (plant.counterSeason) {
+    alerts.push(`${plant.name} se cultive en saison sèche : impossible sans irrigation`);
+    recommendations.push('Prévoir un point d’eau (puits, forage, mare, fleuve) et un système d’arrosage');
+    addIrrigationAdvice(plant, recommendations);
+    return 2;
+  }
+
   let score = 10;
-  
-  // Vérifier la pluviométrie annuelle
   if (climate.annualRainfall < plant.climate.rainfallMin) {
     const deficit = plant.climate.rainfallMin - climate.annualRainfall;
     score -= (deficit / plant.climate.rainfallMin) * 5;
-    alerts.push(`Pluviométrie insuffisante (${climate.annualRainfall}mm/an, minimum requis: ${plant.climate.rainfallMin}mm)`);
-    recommendations.push('Irrigation complémentaire obligatoire');
+    alerts.push(`Pluie insuffisante (${climate.annualRainfall} mm/an, minimum ${plant.climate.rainfallMin} mm) sans irrigation`);
+    recommendations.push('Irrigation d’appoint conseillée');
     addIrrigationAdvice(plant, recommendations);
   } else if (plant.climate.rainfallMax && climate.annualRainfall > plant.climate.rainfallMax) {
     score -= 1;
-    alerts.push(`Pluviométrie élevée (${climate.annualRainfall}mm/an), risque d'excès d'eau`);
+    alerts.push(`Pluie élevée (${climate.annualRainfall} mm/an), risque d'excès d'eau`);
     recommendations.push('Prévoir un système de drainage');
   }
-  
-  // Vérifier les besoins en eau
+
   if (plant.waterNeeds === 'élevé' && climate.annualRainfall < plant.climate.rainfallMin * 1.2) {
     score -= 1;
     recommendations.push('Irrigation régulière nécessaire pendant la croissance');
     addIrrigationAdvice(plant, recommendations);
   }
-  
+
   return Math.max(0, Math.min(10, score));
 }

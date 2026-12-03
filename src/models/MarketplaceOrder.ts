@@ -1,6 +1,7 @@
 /** Commandes et ventes du Marché SeneGundo */
 
-export type MarketplaceOrderStatus = 'completed' | 'cancelled';
+/** pending : enregistrée, paiement à confirmer (pas de paiement en ligne pour l'instant) */
+export type MarketplaceOrderStatus = 'pending' | 'completed' | 'cancelled';
 
 export interface MarketplaceOrderLine {
   productId: string;
@@ -38,11 +39,9 @@ export interface MarketplaceSale {
   createdAt: Date;
 }
 
+/** Le serveur relit prix, vendeurs et stock : seuls les produits et quantités sont envoyés */
 export interface PlaceMarketplaceOrderInput {
-  buyerId: string;
-  buyerDisplayName: string;
-  items: MarketplaceOrderLine[];
-  totalAmount: number;
+  items: { productId: string; quantity: number }[];
   paymentMethod: string;
   deliveryAddress: string;
   phoneNumber?: string;

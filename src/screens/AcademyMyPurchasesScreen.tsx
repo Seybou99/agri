@@ -42,7 +42,7 @@ export const AcademyMyPurchasesScreen: React.FC = () => {
     >
       <Text style={styles.cardTitle}>{item.guideTitle}</Text>
       <Text style={styles.cardMeta}>
-        {item.isFree ? 'Gratuit' : formatPrice(item.amount)} · {formatDate(item.createdAt)}
+        {item.isFree ? 'Gratuit' : formatPrice(item.amount)} · {formatDate(item.createdAt)} {item.status === 'pending' ? '· Paiement en attente' : ''}
       </Text>
       <Text style={styles.cardSeller}>Par {item.sellerDisplayName}</Text>
     </TouchableOpacity>

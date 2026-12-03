@@ -35,7 +35,7 @@ export const MarketplaceMySalesScreen: React.FC = () => {
   const formatDate = (d: Date) =>
     d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
 
-  const totalRevenue = mySales.reduce((sum, s) => sum + s.totalAmount, 0);
+  const totalRevenue = mySales.reduce((sum, s) => sum + (s.status === 'completed' ? s.totalAmount : 0), 0);
 
   const renderItem = ({ item }: { item: MarketplaceSale }) => (
     <View style={styles.card}>
@@ -43,7 +43,7 @@ export const MarketplaceMySalesScreen: React.FC = () => {
         Vente · {item.items.length} article{item.items.length > 1 ? 's' : ''}
       </Text>
       <Text style={styles.cardMeta}>
-        {formatPrice(item.totalAmount)} · {formatDate(item.createdAt)}
+        {formatPrice(item.totalAmount)} · {formatDate(item.createdAt)} {item.status === 'pending' ? '· Paiement en attente' : ''}
       </Text>
       <Text style={styles.cardBuyer}>Acheteur : {item.buyerDisplayName}</Text>
       {item.items.map((line) => (

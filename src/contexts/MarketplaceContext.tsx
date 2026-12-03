@@ -7,7 +7,7 @@ import React, {
   useState,
 } from 'react';
 import type { MarketplaceProduct } from '@models/Product';
-import type { MarketplaceOrder, MarketplaceSale, MarketplaceOrderLine } from '@models/MarketplaceOrder';
+import type { MarketplaceOrder, MarketplaceSale } from '@models/MarketplaceOrder';
 import {
   createMarketplaceProduct,
   fetchPublishedProducts,
@@ -45,17 +45,6 @@ interface MarketplaceContextType {
 
 const MarketplaceContext = createContext<MarketplaceContextType | undefined>(undefined);
 
-function cartToOrderLines(items: CartItem[]): MarketplaceOrderLine[] {
-  return items.map((item) => ({
-    productId: item.product.id,
-    productName: item.product.productName,
-    sellerId: item.product.farmerId,
-    sellerDisplayName: item.product.farmerDisplayName ?? 'Vendeur',
-    quantity: item.quantity,
-    unitPrice: item.product.price,
-    lineTotal: item.product.price * item.quantity,
-  }));
-}
 
 export const MarketplaceProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
@@ -136,10 +125,7 @@ export const MarketplaceProvider: React.FC<{ children: React.ReactNode }> = ({
         throw new Error('Connectez-vous pour passer commande.');
       }
       const order = await placeMarketplaceOrder({
-        buyerId: user.uid,
-        buyerDisplayName: userProfile.displayName || 'Client',
-        items: cartToOrderLines(params.items),
-        totalAmount: params.totalAmount,
+        items: params.items.map((i) => ({ productId: i.product.id, quantity: i.quantity })),
         paymentMethod: params.paymentMethod,
         deliveryAddress: params.deliveryAddress,
         phoneNumber: params.phoneNumber,

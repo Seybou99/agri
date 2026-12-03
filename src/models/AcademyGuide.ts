@@ -12,7 +12,7 @@ export type AcademyDomain =
 
 export type AcademyFileType = 'pdf' | 'word' | 'excel' | 'powerpoint' | 'autre';
 
-export type AcademyOrderStatus = 'completed' | 'cancelled';
+export type AcademyOrderStatus = 'pending' | 'completed' | 'cancelled';
 
 /** Métadonnées (liste) — sans le fichier binaire */
 export interface AcademyGuide {

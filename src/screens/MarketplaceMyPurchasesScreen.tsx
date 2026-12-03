@@ -50,7 +50,7 @@ export const MarketplaceMyPurchasesScreen: React.FC = () => {
         Commande · {item.items.length} article{item.items.length > 1 ? 's' : ''}
       </Text>
       <Text style={styles.cardMeta}>
-        {formatPrice(item.totalAmount)} · {formatDate(item.createdAt)}
+        {formatPrice(item.totalAmount)} · {formatDate(item.createdAt)} {item.status === 'pending' ? '· Paiement en attente' : ''}
       </Text>
       <Text style={styles.cardPayment}>
         {PAYMENT_METHOD_LABELS[item.paymentMethod] ?? item.paymentMethod}

@@ -45,6 +45,7 @@ export type RootStackParamList = {
     lat?: number;
     lng?: number;
     locationName?: string;
+    irrigated?: boolean;
   };
   ProductDetail: { productId: string };
   Cart: undefined;

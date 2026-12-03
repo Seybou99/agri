@@ -41,4 +41,8 @@ export interface PlantRequirements {
   seedTypes?: string[];
   /** Conseils pratiques (irrigation, amendements, calendrier, etc.). */
   practicalTips?: string[];
+  /** Cultivée en saison sèche : impossible sans irrigation */
+  counterSeason?: boolean;
+  /** Vrai seulement quand un agronome a relu et validé la fiche */
+  validated?: boolean;
 }

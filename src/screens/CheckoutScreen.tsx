@@ -73,8 +73,8 @@ export const CheckoutScreen: React.FC = () => {
         phoneNumber: phoneNumber.trim() || undefined,
       });
       Alert.alert(
-        'Commande confirmée',
-        'Votre commande a été enregistrée. Retrouvez-la dans Profil → Mes achats Marché.',
+        'Commande enregistrée',
+        'Le vendeur va vous contacter pour le paiement et la livraison. Retrouvez-la dans Profil → Mes achats Marché.',
         [
           {
             text: 'OK',

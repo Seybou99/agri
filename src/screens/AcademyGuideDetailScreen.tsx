@@ -81,7 +81,7 @@ export const AcademyGuideDetailScreen: React.FC = () => {
     }
     Alert.alert(
       'Confirmer l’achat',
-      `Acheter « ${guide.title} » pour ${formatPrice(guide.price)} ?\n(Paiement simulé — Mobile Money à intégrer)`,
+      `Commander « ${guide.title} » pour ${formatPrice(guide.price)} ?\n\nLe paiement en ligne n’est pas encore disponible : votre commande sera enregistrée et le guide s’ouvrira dès que le paiement sera confirmé.`,
       [
         { text: 'Annuler', style: 'cancel' },
         {
@@ -89,12 +89,16 @@ export const AcademyGuideDetailScreen: React.FC = () => {
           onPress: async () => {
             setPurchasing(true);
             try {
-              await purchaseGuide(guide);
-              setHasAccess(true);
-              Alert.alert(
-                'Achat confirmé',
-                'Vous pouvez ouvrir le guide ci-dessous ou depuis votre profil.'
-              );
+              const order = await purchaseGuide(guide);
+              if (order.status === 'completed') {
+                setHasAccess(true);
+                Alert.alert('Guide ajouté', 'Vous pouvez l’ouvrir ci-dessous ou depuis votre profil.');
+              } else {
+                Alert.alert(
+                  'Commande enregistrée',
+                  'Paiement en attente. Le guide s’ouvrira dès que le vendeur aura confirmé votre paiement.'
+                );
+              }
             } catch (e) {
               Alert.alert('Achat', e instanceof Error ? e.message : 'Erreur');
             } finally {

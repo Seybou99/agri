@@ -27,15 +27,29 @@ service cloud.firestore {
       return userRole() in ['agriculteur', 'administrateur'];
     }
 
+    // Rôle, abonnement et vérification ne se modifient pas depuis le téléphone
+    // (« administrateur » s'attribue dans la console Firebase)
     match /users/{userId} {
-      allow read, write: if isSignedIn() && request.auth.uid == userId;
+      allow read: if isSignedIn() && request.auth.uid == userId;
+      allow create: if isSignedIn() && request.auth.uid == userId
+        && request.resource.data.get('role', 'utilisateur') in ['utilisateur', 'agriculteur']
+        && request.resource.data.get('isPremium', false) == false;
+      allow update: if isSignedIn() && request.auth.uid == userId
+        && (request.resource.data.get('role', '') == resource.data.get('role', '')
+            || (resource.data.get('role', '') == '' && request.resource.data.role == 'utilisateur'))
+        && request.resource.data.get('isPremium', false) == resource.data.get('isPremium', false);
     }
 
     match /products/{productId} {
       allow read: if true;
       allow create: if isSellerOrAdmin()
-        && request.resource.data.farmerId == request.auth.uid;
-      allow update, delete: if isSignedIn()
+        && request.resource.data.farmerId == request.auth.uid
+        && request.resource.data.price is number && request.resource.data.price >= 0
+        && request.resource.data.stockQuantity is int && request.resource.data.stockQuantity >= 0;
+      allow update: if isSignedIn()
+        && (resource.data.farmerId == request.auth.uid || isAdmin())
+        && request.resource.data.farmerId == resource.data.farmerId;
+      allow delete: if isSignedIn()
         && (resource.data.farmerId == request.auth.uid || isAdmin());
     }
 
@@ -47,8 +61,14 @@ service cloud.firestore {
         && (resource.data.sellerId == request.auth.uid || isAdmin());
     }
 
+    // Contenu d'un guide : gratuit, ou acheté (commande confirmée), ou vendeur / administrateur
     match /academy_guide_content/{guideId} {
-      allow read: if true;
+      allow read: if (isSignedIn() && (resource.data.sellerId == request.auth.uid || isAdmin()))
+        || (exists(/databases/$(database)/documents/academy_guides/$(guideId))
+            && get(/databases/$(database)/documents/academy_guides/$(guideId)).data.isFree == true)
+        || (isSignedIn()
+            && exists(/databases/$(database)/documents/academy_orders/$(request.auth.uid + '_' + guideId))
+            && get(/databases/$(database)/documents/academy_orders/$(request.auth.uid + '_' + guideId)).data.status == 'completed');
       allow create: if isSellerOrAdmin()
         && request.resource.data.sellerId == request.auth.uid;
       allow update, delete: if isSignedIn()
@@ -59,23 +79,22 @@ service cloud.firestore {
       allow read: if isSignedIn() && resource.data.buyerId == request.auth.uid;
       allow read: if isSignedIn() && resource.data.sellerId == request.auth.uid;
       allow read: if isAdmin();
-      allow create: if isSignedIn()
-        && request.resource.data.buyerId == request.auth.uid;
+      // Écrites uniquement par le serveur (/api/v1/academy/orders)
+      allow write: if false;
     }
 
     match /marketplace_orders/{orderId} {
       allow read: if isSignedIn() && resource.data.buyerId == request.auth.uid;
       allow read: if isAdmin();
-      allow create: if isSignedIn()
-        && request.resource.data.buyerId == request.auth.uid;
+      // Écrites uniquement par le serveur (/api/v1/orders) : prix et stock vérifiés
+      allow write: if false;
     }
 
     match /marketplace_sales/{saleId} {
       allow read: if isSignedIn() && resource.data.sellerId == request.auth.uid;
       allow read: if isSignedIn() && resource.data.buyerId == request.auth.uid;
       allow read: if isAdmin();
-      allow create: if isSignedIn()
-        && request.resource.data.buyerId == request.auth.uid;
+      allow write: if false;
     }
   }
 }

@@ -124,18 +124,10 @@ export const AcademyProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (guide.sellerId === user.uid) {
         throw new Error('Vous ne pouvez pas acheter votre propre guide.');
       }
-      const order = await createAcademyOrder({
-        buyerId: user.uid,
-        buyerDisplayName: userProfile.displayName || 'Acheteur',
-        sellerId: guide.sellerId,
-        sellerDisplayName: guide.sellerDisplayName,
-        guideId: guide.id,
-        guideTitle: guide.title,
-        amount: guide.isFree ? 0 : guide.price,
-        isFree: guide.isFree,
-      });
-      setMyPurchases((prev) => [order, ...prev]);
-      setPurchasedIds((prev) => new Set(prev).add(guide.id));
+      const order = await createAcademyOrder(guide.id);
+      setMyPurchases((prev) => [order, ...prev.filter((o) => o.id !== order.id)]);
+      // Accès seulement une fois la commande confirmée (gratuit, ou paiement validé)
+      if (order.status === 'completed') setPurchasedIds((prev) => new Set(prev).add(guide.id));
       return order;
     },
     [user, userProfile]

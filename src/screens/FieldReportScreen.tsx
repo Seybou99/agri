@@ -50,6 +50,7 @@ type FieldReportParams = {
   lat?: number;
   lng?: number;
   locationName?: string;
+  irrigated?: boolean;
 };
 
 function formatDecimalFr(n: number, digits = 1): string {
@@ -187,7 +188,7 @@ export const FieldReportScreen: React.FC = () => {
   const lng = params?.lng;
   const crops = params?.crops ?? [];
   const { soil, climate, matchingByCrop, idealCrops, otherCrops, loading, error, fromCache, refetch } =
-    useDiagnosticReport(lat, lng, crops, { parcelId: params?.parcelId });
+    useDiagnosticReport(lat, lng, crops, { parcelId: params?.parcelId, irrigated: params?.irrigated });
   const [cachedRecommendations, setCachedRecommendations] = useState<ApiRecommendationRow[]>([]);
   const { recommendations: apiRecommendations } = useRecommendationsFromApi({
     pluviometrieMm: climate?.annualRainfall,
@@ -466,6 +467,9 @@ export const FieldReportScreen: React.FC = () => {
                     <View style={[styles.verdictFill, { width: `${best.percent}%` }]} />
                   </View>
                   <Text style={styles.verdictPercent}>Adapté à {best.percent} % à votre terrain</Text>
+                  <Text style={styles.verdictNote}>
+                    {params?.irrigated ? 'Avec irrigation' : 'Sans irrigation'} · Fiche de culture en attente de validation par un agronome
+                  </Text>
                 </>
               ) : (
                 <Text style={styles.verdictLabel}>Rapport de parcelle</Text>
@@ -634,6 +638,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   verdictFill: { height: 10, borderRadius: 5, backgroundColor: colors.accent },
+  verdictNote: { fontSize: 13, color: '#C9DCCF', marginTop: spacing.xs },
   verdictPercent: { fontSize: 15, color: '#D5E5DA', marginTop: spacing.sm },
   warning: {
     padding: spacing.md,

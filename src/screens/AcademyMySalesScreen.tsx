@@ -35,7 +35,7 @@ export const AcademyMySalesScreen: React.FC = () => {
   const formatDate = (d: Date) =>
     d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
 
-  const totalRevenue = mySales.reduce((sum, o) => sum + (o.isFree ? 0 : o.amount), 0);
+  const totalRevenue = mySales.reduce((sum, o) => sum + (o.isFree || o.status !== 'completed' ? 0 : o.amount), 0);
 
   const renderItem = ({ item }: { item: AcademyOrder }) => (
     <View style={styles.card}>
