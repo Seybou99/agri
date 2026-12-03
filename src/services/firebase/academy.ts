@@ -172,7 +172,7 @@ export async function hasPurchasedGuide(
 
 /** Achat enregistré par le serveur : gratuit → accès immédiat, payant → en attente de paiement */
 export async function createAcademyOrder(guideId: string): Promise<AcademyOrder> {
-  const created = await postAsUser<Record<string, unknown>>('/api/v1/academy/orders', { guideId });
+  const created = await postAsUser<Record<string, unknown>>('/api/v1/academy-orders', { guideId });
   return mapOrder(String(created.id), {
     ...created,
     createdAt: Timestamp.fromDate(new Date(String(created.createdAt))),

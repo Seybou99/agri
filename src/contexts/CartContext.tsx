@@ -2,8 +2,12 @@
  * CartContext - Gestion du panier d'achat
  */
 
-import React, { createContext, useContext, useState, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useState, useCallback, useMemo, useEffect } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { MarketplaceProduct } from '@models/Product';
+
+/** Le panier est gardé sur le téléphone : il survit à la fermeture de l'application. */
+const STORAGE_KEY = 'senegundo.cart.v1';
 
 export interface CartItem {
   product: MarketplaceProduct;
@@ -24,6 +28,28 @@ const CartContext = createContext<CartContextType | undefined>(undefined);
 
 export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [items, setItems] = useState<CartItem[]>([]);
+  const [restored, setRestored] = useState(false);
+
+  // Relit le panier enregistré au démarrage
+  useEffect(() => {
+    AsyncStorage.getItem(STORAGE_KEY)
+      .then((raw) => {
+        if (!raw) return;
+        const saved = JSON.parse(raw) as CartItem[];
+        if (!Array.isArray(saved)) return;
+        const valid = saved.filter((i) => i?.product?.id && Number(i.quantity) > 0);
+        // Un ajout fait avant la fin de la lecture n'est pas écrasé
+        setItems((current) => (current.length ? current : valid));
+      })
+      .catch(() => {})
+      .finally(() => setRestored(true));
+  }, []);
+
+  // Enregistre chaque changement (après la lecture, pour ne pas effacer le panier sauvegardé)
+  useEffect(() => {
+    if (!restored) return;
+    AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(items)).catch(() => {});
+  }, [items, restored]);
 
   const addToCart = useCallback((product: MarketplaceProduct, quantity: number = 1) => {
     setItems((prev) => {

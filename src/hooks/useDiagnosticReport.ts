@@ -29,6 +29,26 @@ export interface DiagnosticReportState {
   error: string | null;
   /** Données servies depuis le cache local (hors ligne). */
   fromCache: boolean;
+  /** Date d'enregistrement du rapport affiché hors ligne */
+  cachedAt: number | null;
+  /** Pluie et températures calculées avec l'ancienne méthode (avant les normales 1991-2020) */
+  staleClimate: boolean;
+}
+
+/** Notes des cultures choisies et classement de toutes les cultures, avec les règles actuelles. */
+function scoreCrops(soil: SoilData, climate: ClimateData, crops: string[], irrigated: boolean) {
+  const matching: Record<string, MatchingResult> = {};
+  for (const key of crops) {
+    const plant = PLANTS_REQUIREMENTS[key];
+    if (plant) matching[key] = calculateSuitabilityScore(plant, soil, climate, { irrigated });
+  }
+  const all: IdealCropItem[] = [];
+  for (const key of AVAILABLE_CROPS) {
+    const plant = PLANTS_REQUIREMENTS[key];
+    if (plant) all.push({ key, name: plant.name, result: calculateSuitabilityScore(plant, soil, climate, { irrigated }) });
+  }
+  all.sort((a, b) => b.result.score - a.result.score);
+  return { matching, ideal: all.slice(0, 3), other: all.slice(3) };
 }
 
 export function useDiagnosticReport(
@@ -45,6 +65,8 @@ export function useDiagnosticReport(
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fromCache, setFromCache] = useState(false);
+  const [cachedAt, setCachedAt] = useState<number | null>(null);
+  const [staleClimate, setStaleClimate] = useState(false);
   const cacheHydrated = useRef(false);
   const irrigated = Boolean(options?.irrigated);
 
@@ -55,13 +77,24 @@ export function useDiagnosticReport(
     if (!cached?.soil && !cached?.climate) return false;
     setSoil(cached.soil);
     setClimate(cached.climate);
-    setMatchingByCrop(cached.matchingByCrop ?? {});
-    setIdealCrops(cached.idealCrops ?? []);
-    setOtherCrops(cached.otherCrops ?? []);
+    if (cached.soil && cached.climate) {
+      // Les verdicts sont recalculés avec les règles actuelles, même sans Internet
+      const scored = scoreCrops(cached.soil, cached.climate, crops, irrigated);
+      setMatchingByCrop(scored.matching);
+      setIdealCrops(scored.ideal);
+      setOtherCrops(scored.other);
+    } else {
+      setMatchingByCrop(cached.matchingByCrop ?? {});
+      setIdealCrops(cached.idealCrops ?? []);
+      setOtherCrops(cached.otherCrops ?? []);
+    }
     setFromCache(true);
+    setCachedAt(cached.cachedAt ?? null);
+    // Les rapports enregistrés avant les normales 1991-2020 n'ont pas les températures par mois
+    setStaleClimate(Boolean(cached.climate && !cached.climate.monthlyTempMean));
     setError(null);
     return true;
-  }, [options?.parcelId]);
+  }, [options?.parcelId, crops.join(','), irrigated]);
 
   const fetch = useCallback(async () => {
     if (lat == null || lng == null || !Number.isFinite(lat) || !Number.isFinite(lng)) {
@@ -77,27 +110,12 @@ export function useDiagnosticReport(
       setSoil(soilData);
       setClimate(climateData);
       setFromCache(false);
-
-      const matching: Record<string, MatchingResult> = {};
-      for (const key of crops) {
-        const plant = PLANTS_REQUIREMENTS[key];
-        if (plant) {
-          matching[key] = calculateSuitabilityScore(plant, soilData, climateData, { irrigated });
-        }
-      }
-      setMatchingByCrop(matching);
-
-      const allScores: IdealCropItem[] = [];
-      for (const key of AVAILABLE_CROPS) {
-        const plant = PLANTS_REQUIREMENTS[key];
-        if (plant) {
-          const result = calculateSuitabilityScore(plant, soilData, climateData, { irrigated });
-          allScores.push({ key, name: plant.name, result });
-        }
-      }
-      allScores.sort((a, b) => b.result.score - a.result.score);
-      setIdealCrops(allScores.slice(0, 3));
-      setOtherCrops(allScores.slice(3));
+      setCachedAt(null);
+      setStaleClimate(false);
+      const scored = scoreCrops(soilData, climateData, crops, irrigated);
+      setMatchingByCrop(scored.matching);
+      setIdealCrops(scored.ideal);
+      setOtherCrops(scored.other);
     } catch (e) {
       const restored = await applyCachedReport();
       if (!restored) {
@@ -108,8 +126,6 @@ export function useDiagnosticReport(
         setIdealCrops([]);
         setOtherCrops([]);
         setFromCache(false);
-      } else {
-        setError('Hors ligne — rapport en cache affiché');
       }
     } finally {
       setLoading(false);
@@ -147,6 +163,8 @@ export function useDiagnosticReport(
     loading,
     error,
     fromCache,
+    cachedAt,
+    staleClimate,
     refetch: fetch,
   };
 }

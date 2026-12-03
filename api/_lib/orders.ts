@@ -124,7 +124,7 @@ export async function handleMarketplaceOrder(req: VercelRequest, res: VercelResp
   });
 }
 
-/** POST /api/v1/academy/orders — { guideId } */
+/** POST /api/v1/academy-orders — { guideId } */
 export async function handleAcademyOrder(req: VercelRequest, res: VercelResponse) {
   const admin = getAdmin();
   if (!admin) {

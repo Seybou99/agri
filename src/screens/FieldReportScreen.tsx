@@ -32,6 +32,7 @@ import { useAgroData } from '../hooks/useAgroData';
 import { API_URL } from 'react-native-dotenv';
 import { triggerHaptic } from '@utils/haptics';
 import { getVerdict } from '@utils/verdict';
+import { SLOW_NETWORK_MESSAGE, UPLOAD_TIMEOUT_MS } from '@utils/fetchTimeout';
 
 const MOCK_PARCEL_DEFAULT = {
   name: 'Parcelle oignon',
@@ -187,7 +188,7 @@ export const FieldReportScreen: React.FC = () => {
   const lat = params?.lat;
   const lng = params?.lng;
   const crops = params?.crops ?? [];
-  const { soil, climate, matchingByCrop, idealCrops, otherCrops, loading, error, fromCache, refetch } =
+  const { soil, climate, matchingByCrop, idealCrops, otherCrops, loading, error, fromCache, cachedAt, staleClimate, refetch } =
     useDiagnosticReport(lat, lng, crops, { parcelId: params?.parcelId, irrigated: params?.irrigated });
   const [cachedRecommendations, setCachedRecommendations] = useState<ApiRecommendationRow[]>([]);
   const { recommendations: apiRecommendations } = useRecommendationsFromApi({
@@ -335,6 +336,8 @@ export const FieldReportScreen: React.FC = () => {
           reject(new Error('Réponse vide'));
         };
         xhr.onerror = () => reject(new Error('Erreur réseau'));
+        xhr.timeout = UPLOAD_TIMEOUT_MS;
+        xhr.ontimeout = () => reject(new Error(SLOW_NETWORK_MESSAGE));
         xhr.send(JSON.stringify(payload));
       });
       const bytes = new Uint8Array(arrayBuffer);
@@ -437,7 +440,17 @@ export const FieldReportScreen: React.FC = () => {
         <ReportTabs active={activeTab} onSelect={setActiveTab} />
 
         {fromCache && !loading && (
-          <Text style={styles.notice}>Hors ligne : rapport enregistré sur le téléphone</Text>
+          <View style={styles.offlineBox}>
+            <Text style={styles.notice}>
+              Hors ligne : rapport enregistré
+              {cachedAt ? ` le ${new Date(cachedAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}` : ''}
+              . Les verdicts suivent les règles actuelles.
+              {staleClimate
+                ? ' La pluie et les températures datent de l’ancienne méthode de calcul : ouvrez ce rapport avec Internet pour les mettre à jour.'
+                : ''}
+            </Text>
+            <Button title="Mettre à jour" variant="outline" onPress={refetch} />
+          </View>
         )}
 
         {error && hasCoords && (
@@ -606,6 +619,7 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: spacing.md, paddingBottom: spacing.lg, gap: spacing.md },
   done: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.xs },
   doneText: { fontSize: 16, fontWeight: '600', color: colors.primary },
+  offlineBox: { gap: spacing.sm },
   notice: {
     alignSelf: 'center',
     paddingHorizontal: spacing.md,

@@ -5,6 +5,7 @@
  */
 
 import { getApiBaseUrl } from '@config/apiBase';
+import { fetchWithTimeout, UPLOAD_TIMEOUT_MS } from '@utils/fetchTimeout';
 import type {
   PlantDiseaseIdentifyResult,
   PlantDiseaseMatch,
@@ -31,11 +32,15 @@ export async function identifyPlantDiseases(
     throw new Error('Ajoutez au moins une photo de la plante.');
   }
 
-  const res = await fetch(`${base}/api/v1/plantnet/diseases`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ images, organ }),
-  });
+  const res = await fetchWithTimeout(
+    `${base}/api/v1/plantnet/diseases`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ images, organ }),
+    },
+    UPLOAD_TIMEOUT_MS
+  );
 
   const text = await res.text();
   let json: Record<string, unknown>;

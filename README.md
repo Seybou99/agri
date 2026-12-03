@@ -26,7 +26,7 @@ Les trois cibles coexistent dans la **même vision** ; le déploiement et l’UI
 flowchart TB
   subgraph mono [Un seul monorepo AgriMaliApp]
     CODE[Code React Native partagé]
-    API[Firebase / Supabase / APIs Vercel]
+    API[Firebase / APIs Vercel]
     DB[(Base de données unique)]
   end
   subgraph deploy [Publications stores]
@@ -243,7 +243,6 @@ AgriMaliApp/
 | NASA POWER | Climat |
 | OpenWeather | Météo |
 | Firebase | Auth, Firestore, Storage |
-| Supabase | Données complémentaires (selon modules) |
 | Vercel | PDF, cultures, Pl@ntNet |
 
 ---
@@ -255,7 +254,8 @@ AgriMaliApp/
 | `npm start` | Serveur Expo |
 | `npm run ios` / `android` | Build natif local |
 | `npm run api:dev` | API Vercel locale |
-| `npm test` | Tests Jest |
+| `npm test` | Tests automatiques (notes des cultures, commandes, carte hors ligne, panier…) |
+| `npm run typecheck` | Vérification TypeScript |
 
 ---
 

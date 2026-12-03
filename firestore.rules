@@ -79,7 +79,7 @@ service cloud.firestore {
       allow read: if isSignedIn() && resource.data.buyerId == request.auth.uid;
       allow read: if isSignedIn() && resource.data.sellerId == request.auth.uid;
       allow read: if isAdmin();
-      // Écrites uniquement par le serveur (/api/v1/academy/orders)
+      // Écrites uniquement par le serveur (/api/v1/academy-orders)
       allow write: if false;
     }
 

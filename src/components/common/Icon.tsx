@@ -23,6 +23,11 @@ const PATHS = {
   storm: 'M7 14h10a4 4 0 000-8 6 6 0 00-11.500 1.500A3.300 3.300 0 007 14zM12 15l-2 4h4l-2 4',
   fog: 'M4 8h16M4 12h12M8 16h12M4 20h12',
   alert: 'M12 4L2.5 20h19zM12 10v4M12 17v.5',
+  doc: 'M14 3H6v18h12V7zM14 3v4h4M9 12h6M9 16h6',
+  receipt: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
+  store: 'M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9h16M10 20v-5h4v5',
+  book: 'M4 5c3-1 6 0 8 2 2-2 5-3 8-2v14c-3-1-6 0-8 2-2-2-5-3-8-2zM12 7v14',
+  gear: 'M12 9a3 3 0 100 6 3 3 0 000-6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1',
 } as const;
 
 export type IconName = keyof typeof PATHS;

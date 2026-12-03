@@ -2,7 +2,7 @@
  * Handler unique pour rester sous la limite de 12 fonctions (plan Hobby Vercel).
  * Routes : GET /api/v1/cultures, GET /api/v1/cultures/:id, GET /api/v1/calendar,
  *         GET /api/v1/profitability, GET /api/v1/icons, POST /api/v1/recommendations,
- *         POST /api/v1/plantnet/diseases, POST /api/v1/orders, POST /api/v1/academy/orders.
+ *         POST /api/v1/plantnet/diseases, POST /api/v1/orders, POST /api/v1/academy-orders.
  */
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
@@ -126,8 +126,8 @@ export default async function handler(
     return;
   }
 
-  // POST /api/v1/academy/orders — achat ou ajout d'un guide
-  if (segment === 'academy' && segment2 === 'orders' && req.method === 'POST') {
+  // POST /api/v1/academy-orders — achat ou ajout d'un guide (un seul niveau : Vercel ne capte qu'un segment)
+  if (segment === 'academy-orders' && segment2 === undefined && req.method === 'POST') {
     await handleAcademyOrder(req, res);
     return;
   }

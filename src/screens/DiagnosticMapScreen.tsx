@@ -22,7 +22,8 @@ import { colors, radius, spacing } from '@theme';
 import { Button, Icon, PressableScale, SearchField, Segmented } from '@components/common';
 import { useTabBarSpace } from '@navigation/useTabBarSpace';
 import { geocodePlace } from '@services/geocoding';
-import { searchLocalities, type Locality } from '@services/geocoding/localities';
+import { communeLandmarks, searchLocalities, type Locality } from '@services/geocoding/localities';
+import { LEAFLET_CSS, LEAFLET_JS } from '@services/map/leafletSource';
 import { xyToLatLng, type UtmZone } from '@utils/utmToLatLng';
 import { triggerHaptic } from '@utils/haptics';
 
@@ -31,26 +32,65 @@ type CoordMode = 'gps' | 'xy';
 const MALI_LAT = 12.6392;
 const MALI_LNG = -8.0029;
 
+/**
+ * Carte Leaflet intégrée à l'application : elle s'ouvre sans Internet.
+ * Sans réseau, le fond OpenStreetMap manque mais les communes restent affichées comme repères,
+ * et toucher la carte pose toujours le repère.
+ */
 const buildMapHtml = (lat: number, lng: number, zoom: number) => `
 <!DOCTYPE html>
 <html>
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <style>* { margin:0; padding:0; box-sizing:border-box; } html,body,#map { width:100%; height:100%; }</style>
+  <style>${LEAFLET_CSS}</style>
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; }
+    html,body,#map { width:100%; height:100%; background:${colors.field}; }
+    .pin { width:24px; height:24px; border-radius:50% 50% 50% 0; background:${colors.primary};
+      border:3px solid #fff; transform:rotate(-45deg); box-shadow:0 2px 6px rgba(0,0,0,.3); }
+    .dot { width:6px; height:6px; margin:-3px 0 0 -3px; border-radius:3px; background:${colors.primary}; opacity:.55; }
+    .lm { white-space:nowrap; font:600 11px -apple-system,Roboto,sans-serif; color:${colors.primary};
+      text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff; margin:-7px 0 0 6px; }
+  </style>
+  <script>${LEAFLET_JS}</script>
 </head>
 <body>
   <div id="map"></div>
   <script>
-    var map = L.map('map', { zoomControl: true }).setView([${lat},${lng}],${zoom});
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+    var post = function (data) { window.ReactNativeWebView.postMessage(JSON.stringify(data)); };
+    var map = L.map('map', { zoomControl: true, preferCanvas: true }).setView([${lat},${lng}],${zoom});
+    var tiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+    var online = null;
+    tiles.on('tileerror', function () { if (online !== false) { online = false; post({ type: 'tiles', online: false }); } });
+    tiles.on('tileload', function () { if (online !== true) { online = true; post({ type: 'tiles', online: true }); } });
+
+    // Repères : les communes du Mali (points, et leur nom quand on zoome)
+    var landmarks = ${JSON.stringify(communeLandmarks())};
+    var dotIcon = L.divIcon({ className: '', html: '<div class="dot"></div>', iconSize: [0, 0] });
+    landmarks.forEach(function (c) { L.marker([c[1], c[2]], { icon: dotIcon, interactive: false, keyboard: false }).addTo(map); });
+    var labels = L.layerGroup().addTo(map);
+    function drawLabels() {
+      labels.clearLayers();
+      if (map.getZoom() < 9) return;
+      var bounds = map.getBounds(), shown = 0;
+      for (var i = 0; i < landmarks.length && shown < 60; i++) {
+        var c = landmarks[i];
+        if (!bounds.contains([c[1], c[2]])) continue;
+        shown++;
+        L.marker([c[1], c[2]], {
+          icon: L.divIcon({ className: '', html: '<div class="lm"></div>', iconSize: [0, 0] }),
+          interactive: false, keyboard: false
+        }).addTo(labels).getElement().firstChild.textContent = c[0];
+      }
+    }
+    map.on('moveend', drawLabels);
+
+    var pinIcon = L.divIcon({ className: '', html: '<div class="pin"></div>', iconSize: [24, 24], iconAnchor: [12, 30] });
     var marker = null;
     function setMarker(lat, lng) {
       if (marker) map.removeLayer(marker);
-      marker = L.marker([lat, lng]).addTo(map)
-        .bindPopup('<b>Parcelle</b><br>' + lat.toFixed(5) + ', ' + lng.toFixed(5)).openPopup();
-      window.ReactNativeWebView.postMessage(JSON.stringify({ lat: lat, lng: lng }));
+      marker = L.marker([lat, lng], { icon: pinIcon, interactive: false }).addTo(map);
+      post({ type: 'marker', lat: lat, lng: lng });
     }
     map.on('click', function(e) { setMarker(e.latlng.lat, e.latlng.lng); });
     window.goToLocation = function(lat, lng) { map.setView([lat,lng],13); setMarker(lat,lng); };
@@ -68,6 +108,10 @@ export const DiagnosticMapScreen: React.FC = () => {
   const [coordMode, setCoordMode]   = useState<CoordMode>('gps');
   const [placeName, setPlaceName]   = useState<string | undefined>();
   const [mapReady, setMapReady]     = useState(false);
+  /** Fond de carte indisponible (pas de réseau) */
+  const [tilesOffline, setTilesOffline] = useState(false);
+  // Construite une seule fois : la page contient Leaflet et les communes (environ 200 Ko)
+  const mapSource = useMemo(() => ({ html: buildMapHtml(MALI_LAT, MALI_LNG, 6) }), []);
 
   // Lieu
   const [searchQuery, setSearchQuery] = useState('');
@@ -100,7 +144,12 @@ export const DiagnosticMapScreen: React.FC = () => {
 
   const onMapMessage = useCallback((e: { nativeEvent: { data: string } }) => {
     try {
-      const { lat, lng } = JSON.parse(e.nativeEvent.data);
+      const msg = JSON.parse(e.nativeEvent.data);
+      if (msg.type === 'tiles') {
+        setTilesOffline(!msg.online);
+        return;
+      }
+      const { lat, lng } = msg;
       setMarker({ lat, lng });
       // Un repère posé loin du lieu cherché ne garde pas son nom (≈ 15 km)
       const a = anchor.current;
@@ -176,19 +225,33 @@ export const DiagnosticMapScreen: React.FC = () => {
       }
 
       // Commune ou village sans position : on montre la zone, l'agriculteur touche son champ
-      const zone = place.position ?? place.communeCentre;
+      const commune = place.isCommune ? place.position : place.communeCentre;
+      const zone = commune ?? place.cercleCentre;
+      if (commune && !place.isCommune) {
+        // Repère provisoire au centre de la commune : utilisable tel quel, à préciser si possible
+        anchor.current = 'any';
+        setMarker(commune);
+        webViewRef.current?.injectJavaScript(
+          `map.setView([${commune.lat},${commune.lng}],12); setMarker(${commune.lat},${commune.lng}); true;`
+        );
+        Alert.alert(
+          'Position approchée',
+          `La position exacte de ${place.name} n’est pas connue. Le repère est au centre de la commune de ${place.commune}. Touchez votre champ sur la carte pour le préciser.`
+        );
+        return;
+      }
       anchor.current = zone ?? 'any';
       setMarker(null);
-      const view = zone ? `map.setView([${zone.lat},${zone.lng}],12);` : '';
+      const view = zone ? `map.setView([${zone.lat},${zone.lng}],${commune ? 12 : 10});` : '';
       webViewRef.current?.injectJavaScript(
         `if(marker){map.removeLayer(marker);marker=null;} ${view} true;`
       );
-      if (!place.isCommune) {
+      if (!commune) {
         Alert.alert(
           'Position à préciser',
           zone
-            ? `La position de ${place.name} n’est pas connue. La carte montre la commune de ${place.commune} : touchez votre champ.`
-            : `La position de ${place.name} n’est pas connue. Zoomez sur la carte et touchez votre champ.`
+            ? `La position de ${place.isCommune ? 'la commune de ' : ''}${place.name} n’est pas connue. La carte montre le cercle de ${place.cercle} : touchez votre champ, ou utilisez votre position.`
+            : `La position de ${place.name} n’est pas connue. Utilisez votre position, ou zoomez sur la carte et touchez votre champ.`
         );
       }
     },
@@ -245,7 +308,7 @@ export const DiagnosticMapScreen: React.FC = () => {
       <View style={styles.mapContainer}>
         <WebView
           ref={webViewRef}
-          source={{ html: buildMapHtml(MALI_LAT, MALI_LNG, 6) }}
+          source={mapSource}
           style={styles.map}
           onMessage={onMapMessage}
           onLoad={() => setMapReady(true)}
@@ -270,6 +333,15 @@ export const DiagnosticMapScreen: React.FC = () => {
             <Text style={styles.pillText}>Étape 1 sur 3</Text>
           </View>
         </View>
+
+        {tilesOffline && (
+          <View style={[styles.offline, { top: insets.top + spacing.sm + 52 }]} pointerEvents="none">
+            <Text style={styles.offlineText}>
+              Sans réseau, le fond de carte manque. Les points sont les communes : touchez votre champ ou
+              utilisez votre position.
+            </Text>
+          </View>
+        )}
       </View>
 
       <View style={[styles.panel, searching && styles.panelSearching, { paddingBottom: bottomSpace }]}>
@@ -399,6 +471,21 @@ export const DiagnosticMapScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
+  offline: {
+    position: 'absolute',
+    left: spacing.md,
+    right: spacing.md,
+    backgroundColor: colors.white,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    shadowColor: '#000',
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
+  },
+  offlineText: { fontSize: 14, lineHeight: 19, color: colors.text.primary },
   root: { flex: 1, backgroundColor: colors.white },
   flex: { flex: 1 },
   mapContainer: { flex: 1 },

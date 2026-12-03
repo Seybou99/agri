@@ -12,7 +12,10 @@
     "ios:client": "APP_VARIANT=acheteur expo run:ios",
     "test:isda": "npx tsx scripts/test-isda-local.ts",
     "api:dev": "npx vercel dev --listen 3000",
-    "deploy:api": "vercel --prod --archive=tgz"
+    "deploy:api": "vercel --prod --archive=tgz",
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@google/earthengine": "^0.1.350",
@@ -20,7 +23,6 @@
     "@react-navigation/bottom-tabs": "^7.2.1",
     "@react-navigation/native": "^7.1.28",
     "@react-navigation/native-stack": "^7.10.1",
-    "@supabase/supabase-js": "^2.45.0",
     "expo": "~54.0.34",
     "expo-application": "~7.0.8",
     "expo-auth-session": "~7.0.11",
@@ -52,11 +54,15 @@
   },
   "devDependencies": {
     "@babel/core": "^7.26.0",
+    "@types/jest": "^29.5.14",
     "@types/pdfkit": "^0.17.5",
     "@types/react": "~19.1.10",
+    "@types/react-test-renderer": "^19.3.1",
     "@vercel/node": "^3.0.0",
     "babel-plugin-module-resolver": "^5.0.2",
     "babel-preset-expo": "^54.0.10",
+    "jest": "~29.7.0",
+    "jest-expo": "~54.0.0",
     "typescript": "^5.7.3"
   }
 }

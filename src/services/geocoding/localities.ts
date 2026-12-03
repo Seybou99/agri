@@ -14,6 +14,9 @@ export interface Locality {
   position?: { lat: number; lng: number };
   /** Centre de la commune, quand le village lui-même n'est pas placé */
   communeCentre?: { lat: number; lng: number };
+  cercle: string;
+  /** Centre du cercle (moyenne de ses communes placées), quand la commune n'est pas placée */
+  cercleCentre?: { lat: number; lng: number };
 }
 
 type CommuneRow = [string, string, string, number?, number?];
@@ -49,16 +52,38 @@ function entries(): Entry[] {
     communes: CommuneRow[];
     localities: LocalityRow[];
   };
+  // Centre de chaque cercle : moyenne des communes dont la position est connue
+  const sums: Record<string, { lat: number; lng: number; n: number }> = {};
+  for (const [, cercle, , lat, lng] of data.communes) {
+    if (lat == null || lng == null) continue;
+    const sum = (sums[cercle] ??= { lat: 0, lng: 0, n: 0 });
+    sum.lat += lat;
+    sum.lng += lng;
+    sum.n += 1;
+  }
+  const cercleCentre = (cercle: string) => {
+    const sum = sums[cercle];
+    return sum ? { lat: sum.lat / sum.n, lng: sum.lng / sum.n } : undefined;
+  };
   const make = (place: Locality): Entry => {
     const key = toKey(place.name);
     return { place, key, sound: toSound(key) };
   };
   cache = [
-    ...data.communes.map(([name, , region, lat, lng], i) =>
-      make({ id: `c${i}`, name, commune: name, region, isCommune: true, position: point(lat, lng) })
+    ...data.communes.map(([name, cercle, region, lat, lng], i) =>
+      make({
+        id: `c${i}`,
+        name,
+        commune: name,
+        region,
+        isCommune: true,
+        position: point(lat, lng),
+        cercle,
+        cercleCentre: cercleCentre(cercle),
+      })
     ),
     ...data.localities.map(([name, ci, lat, lng], i) => {
-      const [commune, , region, cLat, cLng] = data.communes[ci];
+      const [commune, cercle, region, cLat, cLng] = data.communes[ci];
       return make({
         id: `l${i}`,
         name,
@@ -67,6 +92,8 @@ function entries(): Entry[] {
         isCommune: false,
         position: point(lat, lng),
         communeCentre: point(cLat, cLng),
+        cercle,
+        cercleCentre: cercleCentre(cercle),
       });
     }),
   ];
@@ -102,4 +129,11 @@ export function searchLocalities(query: string, limit = 8): Locality[] {
     )
     .slice(0, limit)
     .map((f) => f.entry.place);
+}
+
+/** Communes placées [nom, lat, lng] : repères affichés sur la carte, même sans Internet. */
+export function communeLandmarks(): [string, number, number][] {
+  return entries()
+    .filter((e) => e.place.isCommune && e.place.position)
+    .map((e) => [e.place.name, e.place.position!.lat, e.place.position!.lng]);
 }

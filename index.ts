@@ -17,10 +17,13 @@ if (typeof __DEV__ !== 'undefined' && __DEV__) {
 }
 
 import { registerRootComponent } from 'expo';
+import { installFetchTimeout } from './src/utils/fetchTimeout';
 
 import App from './App';
 
 // registerRootComponent calls AppRegistry.registerComponent('main', () => App);
 // It also ensures that whether you load the app in Expo Go or in a native build,
 // the environment is set up appropriately
+// Délai maximal sur tous les appels réseau (2G, réseau coupé)
+installFetchTimeout();
 registerRootComponent(App);
