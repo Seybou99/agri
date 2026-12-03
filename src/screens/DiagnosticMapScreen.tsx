@@ -58,7 +58,7 @@ const buildMapHtml = (lat: number, lng: number, zoom: number) => `
   <div id="map"></div>
   <script>
     var post = function (data) { window.ReactNativeWebView.postMessage(JSON.stringify(data)); };
-    var map = L.map('map', { zoomControl: true, preferCanvas: true }).setView([${lat},${lng}],${zoom});
+    var map = L.map('map', { zoomControl: false, preferCanvas: true }).setView([${lat},${lng}],${zoom});
     var tiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
     var online = null;
     tiles.on('tileerror', function () { if (online !== false) { online = false; post({ type: 'tiles', online: false }); } });
@@ -140,6 +140,11 @@ export const DiagnosticMapScreen: React.FC = () => {
 
   const moveMapTo = useCallback((lat: number, lng: number) => {
     webViewRef.current?.injectJavaScript(`window.goToLocation(${lat},${lng}); true;`);
+  }, []);
+
+  const zoom = useCallback((direction: 'in' | 'out') => {
+    triggerHaptic();
+    webViewRef.current?.injectJavaScript(`map.${direction === 'in' ? 'zoomIn' : 'zoomOut'}(); true;`);
   }, []);
 
   const onMapMessage = useCallback((e: { nativeEvent: { data: string } }) => {
@@ -314,6 +319,9 @@ export const DiagnosticMapScreen: React.FC = () => {
           onLoad={() => setMapReady(true)}
           javaScriptEnabled
           domStorageEnabled
+          // Les gestes (pincer, glisser) vont à la carte, pas au défilement de la page
+          scrollEnabled={false}
+          bounces={false}
           startInLoadingState
           renderLoading={() => (
             <View style={styles.mapLoading}>
@@ -332,6 +340,16 @@ export const DiagnosticMapScreen: React.FC = () => {
           <View style={styles.pill}>
             <Text style={styles.pillText}>Étape 1 sur 3</Text>
           </View>
+        </View>
+
+        <View style={styles.zoomControls}>
+          <PressableScale style={styles.zoomBtn} onPress={() => zoom('in')} disabled={!mapReady} accessibilityLabel="Zoomer">
+            <Icon name="plus" strokeWidth={2.5} />
+          </PressableScale>
+          <View style={styles.zoomDivider} />
+          <PressableScale style={styles.zoomBtn} onPress={() => zoom('out')} disabled={!mapReady} accessibilityLabel="Dézoomer">
+            <Icon name="minus" strokeWidth={2.5} />
+          </PressableScale>
         </View>
 
         {tilesOffline && (
@@ -471,6 +489,21 @@ export const DiagnosticMapScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
+  zoomControls: {
+    position: 'absolute',
+    right: spacing.md,
+    bottom: spacing.lg,
+    width: 48,
+    backgroundColor: colors.white,
+    borderRadius: radius.md,
+    shadowColor: '#000',
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 4,
+  },
+  zoomBtn: { height: 48, alignItems: 'center', justifyContent: 'center' },
+  zoomDivider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginHorizontal: spacing.sm },
   offline: {
     position: 'absolute',
     left: spacing.md,
