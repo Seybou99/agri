@@ -36,6 +36,8 @@ export const PlantDiseaseScreen: React.FC = () => {
   const navigation = useNavigation<AppNavigationProp>();
   const [photos, setPhotos] = useState<CapturedPhoto[]>([]);
   const [loading, setLoading] = useState(false);
+  /** Photo en cours de préparation (redimensionnement) */
+  const [preparing, setPreparing] = useState(false);
   const [results, setResults] = useState<PlantDiseaseMatch[] | null>(null);
   const [quotaLeft, setQuotaLeft] = useState<number | undefined>();
   const [provider, setProvider] = useState<PlantDiseaseProvider | undefined>();
@@ -67,20 +69,28 @@ export const PlantDiseaseScreen: React.FC = () => {
   };
 
   const handleCamera = async () => {
+    if (preparing) return;
     try {
+      setPreparing(true);
       const shot = await capturePlantPhoto();
       if (shot) addPhoto(shot);
     } catch (e) {
       Alert.alert('Caméra', e instanceof Error ? e.message : 'Erreur');
+    } finally {
+      setPreparing(false);
     }
   };
 
   const handleGallery = async () => {
+    if (preparing) return;
     try {
+      setPreparing(true);
       const shot = await pickPlantPhotoFromGallery();
       if (shot) addPhoto(shot);
     } catch (e) {
       Alert.alert('Galerie', e instanceof Error ? e.message : 'Erreur');
+    } finally {
+      setPreparing(false);
     }
   };
 
@@ -229,6 +239,8 @@ export const PlantDiseaseScreen: React.FC = () => {
   // ── Prise de vue ──────────────────────────────────────────────────────────
   const hint = loading
     ? 'Analyse en cours…'
+    : preparing
+      ? 'Préparation de la photo…'
     : photos.length === 0
       ? part === 'fruit'
         ? 'Photographiez de près le fruit malade, en pleine lumière'
@@ -267,7 +279,7 @@ export const PlantDiseaseScreen: React.FC = () => {
       />
 
       <View style={styles.frame}>
-        {loading ? (
+        {loading || preparing ? (
           <ActivityIndicator size="large" color={colors.accent} />
         ) : photos.length > 0 ? (
           <Image source={{ uri: photos[photos.length - 1].previewUri }} style={styles.preview} />
@@ -303,7 +315,7 @@ export const PlantDiseaseScreen: React.FC = () => {
           <PressableScale
             style={[styles.gallery, full && styles.disabled]}
             onPress={handleGallery}
-            disabled={full || loading}
+            disabled={full || loading || preparing}
             accessibilityLabel="Choisir dans la galerie"
           >
             <Icon name="image" size={26} color={colors.white} />
@@ -315,7 +327,7 @@ export const PlantDiseaseScreen: React.FC = () => {
             style={[styles.shutter, full && styles.disabled]}
             scaleTo={0.92}
             onPress={handleCamera}
-            disabled={full || loading}
+            disabled={full || loading || preparing}
             accessibilityLabel="Prendre une photo"
           >
             <Icon name="camera" size={32} color={colors.onAccent} />

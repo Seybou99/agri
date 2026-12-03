@@ -35,12 +35,12 @@ export const CALENDAR_CATEGORIES_MALI: CalendarCategory[] = [
         id: 'riz',
         nom: 'Riz (irrigué / pluvial)',
         emoji: '🍚',
-        saison: 'Hivernage. Contre-saison possible Déc–Mars.',
+        saison: 'Hivernage. Contre-saison irriguée : semis février–mars, récolte juin–juillet.',
         etapes: [
           { phase: 'Pépinière', debut: 'Juin', fin: 'Juillet' },
           { phase: 'Repiquage', debut: 'Juillet', fin: 'Août' },
           { phase: 'Croissance', debut: 'Août', fin: 'Octobre' },
-          { phase: 'Récolte', debut: 'Octobre', fin: 'Novembre' },
+          { phase: 'Récolte', debut: 'Octobre', fin: 'Décembre' },
         ],
       },
       {
@@ -188,7 +188,7 @@ export const CALENDAR_CATEGORIES_MALI: CalendarCategory[] = [
     label: 'Agroforestier / PFNL',
     emoji: '🌿',
     cultures: [
-      { id: 'nere', nom: 'Néré', emoji: '🌳', saison: 'Cueillette', etapes: [{ phase: 'Floraison', debut: 'Février', fin: 'Mars' }, { phase: 'Récolte gousses', debut: 'Mai', fin: 'Juillet' }] },
+      { id: 'nere', nom: 'Néré', emoji: '🌳', saison: 'Cueillette', etapes: [{ phase: 'Floraison', debut: 'Décembre', fin: 'Février' }, { phase: 'Récolte gousses', debut: 'Mars', fin: 'Mai' }] },
       { id: 'baobab', nom: 'Baobab', emoji: '🌳', saison: 'Cueillette', etapes: [{ phase: 'Floraison', debut: 'Mai', fin: 'Août' }, { phase: 'Récolte fruits', debut: 'Octobre', fin: 'Décembre' }] },
       { id: 'moringa', nom: 'Moringa', emoji: '🌿', saison: 'Pérenne', etapes: [{ phase: 'Récolte feuilles', debut: 'Toute l\'année', fin: '' }] },
       { id: 'acacia_senegal', nom: 'Acacia sénégal (gomme arabique)', emoji: '🌳', saison: 'Sèche', etapes: [{ phase: 'Saignée', debut: 'Octobre', fin: 'Juin' }] },

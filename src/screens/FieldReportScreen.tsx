@@ -27,8 +27,7 @@ import type { ApiRecommendationRow } from '@models/ParcelHistory';
 import { isDefaultSoilData, type SoilData } from '@services/agronomy/soilService';
 import { isDefaultClimateData } from '@services/agronomy/climateService';
 import { useRecommendationsFromApi } from '../hooks/useRecommendationsFromApi';
-import { useProfitabilityFromApi } from '../hooks/useProfitabilityFromApi';
-import { useCalendarGuideData } from '../hooks/useCalendarGuideData';
+import { getCropProfit, formatCfa } from '@/data/rentabiliteMali';
 import { useAgroData } from '../hooks/useAgroData';
 import { API_URL } from 'react-native-dotenv';
 import { triggerHaptic } from '@utils/haptics';
@@ -194,8 +193,6 @@ export const FieldReportScreen: React.FC = () => {
     pluviometrieMm: climate?.annualRainfall,
     region: params?.locationName,
   });
-  const { byCulture: profitabilityByCulture } = useProfitabilityFromApi(crops);
-  const calendarGuideData = useCalendarGuideData();
   const agroData = useAgroData(lat, lng);
 
   useEffect(() => {
@@ -536,15 +533,18 @@ export const FieldReportScreen: React.FC = () => {
                   </>
                 )}
 
-                {crops.some((id) => profitabilityByCulture[id]) && (
+                {crops.some((id) => getCropProfit(id)) && (
                   <>
-                    <Text style={styles.sectionTitle}>Rentabilité indicative (€/ha)</Text>
+                    <Text style={styles.sectionTitle}>Revenu brut indicatif par hectare</Text>
                     {renderRows(
                       crops.flatMap((id) => {
-                        const p = profitabilityByCulture[id];
-                        return p ? [{ label: p.culture, value: `${p.revenu_ha_min} – ${p.revenu_ha_max} €` }] : [];
+                        const p = getCropProfit(id);
+                        if (!p) return [];
+                        const value = p.min === p.max ? formatCfa(p.min) : `${formatCfa(p.min)} à ${formatCfa(p.max)}`;
+                        return [{ label: cropName(id), value: p.verified ? value : `${value} (à confirmer)` }];
                       })
                     )}
+                    <Text style={styles.footnote}>Détail du calcul et sources : onglet Calendrier.</Text>
                   </>
                 )}
 
@@ -572,7 +572,7 @@ export const FieldReportScreen: React.FC = () => {
           />
         )}
         {activeTab === 'Calendrier' && (
-          <CalendarGuideSection profitability={calendarGuideData.profitability} selectedCrops={crops} />
+          <CalendarGuideSection selectedCrops={crops} />
         )}
       </ScrollView>
 
@@ -647,6 +647,7 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 18, fontWeight: '700', color: colors.text.primary, marginBottom: -spacing.sm },
   card: { paddingHorizontal: spacing.md, borderRadius: radius.lg, backgroundColor: colors.white },
   row: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.md, paddingVertical: spacing.md },
+  footnote: { fontSize: 13, color: colors.text.secondary, marginTop: -spacing.sm },
   rowBorder: { borderTopWidth: 1, borderTopColor: colors.gray[200] },
   rowLabel: { fontSize: 16, color: colors.text.secondary },
   rowValue: { flex: 1, textAlign: 'right', fontSize: 16, fontWeight: '700', color: colors.text.primary },

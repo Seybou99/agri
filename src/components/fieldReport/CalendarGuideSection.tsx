@@ -7,29 +7,36 @@ import { colors, radius, spacing } from '@theme';
 import {
   CALENDAR_CATEGORIES_MALI,
   getAllCulturesFromCategories,
-  RENTABILITE_MALI,
   type CultureCalendarItem,
 } from '@/data/calendarGuideMali';
-import type { ApiProfitabilityItem } from '@services/culturesApi';
+import { getCropProfit, formatCfa, type SourcedValue } from '@/data/rentabiliteMali';
 import { Button } from '@components/common/Button';
 import { PressableScale } from '@components/common/PressableScale';
 import { SearchField } from '@components/common/SearchField';
 import { normalizeSearch } from '@utils/search';
 import { MONTH_NAMES, phaseMonths } from '@utils/calendarMonths';
 
-/** 1 € ≈ XOF (Franc CFA) — affichage rentabilité Mali */
-const EUR_TO_CFA = 656;
 const TOP_PREVIEW = 5;
 const ALL_CULTURES = getAllCulturesFromCategories();
 
 interface CalendarGuideSectionProps {
-  profitability: ApiProfitabilityItem[];
   /** Cultures du diagnostic, proposées en premier */
   selectedCrops?: string[];
   style?: ViewStyle;
 }
 
-const toCfa = (euros: number) => Math.round(euros * EUR_TO_CFA).toLocaleString('fr-FR');
+const fr = (n: number) => n.toLocaleString('fr-FR', { maximumFractionDigits: 2 });
+const range = (v: SourcedValue, unit: string) => `${v.min === v.max ? fr(v.min) : `${fr(v.min)} à ${fr(v.max)}`} ${unit}`;
+
+const Detail: React.FC<{ label: string; value: SourcedValue; unit: string }> = ({ label, value, unit }) => (
+  <View style={styles.detailRow}>
+    <Text style={styles.detailLabel}>{label}</Text>
+    <View style={styles.flex}>
+      <Text style={styles.detailValue}>{range(value, unit)}</Text>
+      <Text style={value.source ? styles.muted : styles.unsure}>{value.source ?? 'Estimation à confirmer'}</Text>
+    </View>
+  </View>
+);
 
 const Chip: React.FC<{ label: string; on: boolean; onPress: () => void }> = ({ label, on, onPress }) => (
   <PressableScale style={[styles.chip, on && styles.chipOn]} onPress={onPress} accessibilityState={{ selected: on }}>
@@ -38,7 +45,6 @@ const Chip: React.FC<{ label: string; on: boolean; onPress: () => void }> = ({ l
 );
 
 export const CalendarGuideSection: React.FC<CalendarGuideSectionProps> = ({
-  profitability,
   selectedCrops = [],
   style,
 }) => {
@@ -51,14 +57,15 @@ export const CalendarGuideSection: React.FC<CalendarGuideSectionProps> = ({
   const culture: CultureCalendarItem = ALL_CULTURES.find((c) => c.id === cultureId) ?? ALL_CULTURES[0];
   const month = new Date().getMonth();
 
-  // Rentabilité : API en priorité, sinon données locales, du plus au moins rentable
-  const ranking = useMemo(() => {
-    const fromApi = Object.fromEntries(profitability.map((p) => [p.culture_id, p]));
-    return ALL_CULTURES.flatMap((c) => {
-      const src = fromApi[c.id] ?? RENTABILITE_MALI[c.id];
-      return src ? [{ id: c.id, nom: c.nom, min: src.revenu_ha_min, max: src.revenu_ha_max, niveau: src.niveau }] : [];
-    }).sort((a, b) => b.max - a.max);
-  }, [profitability]);
+  // Revenu brut par hectare, du plus au moins élevé
+  const ranking = useMemo(
+    () =>
+      ALL_CULTURES.flatMap((c) => {
+        const p = getCropProfit(c.id);
+        return p ? [{ id: c.id, nom: c.nom, ...p }] : [];
+      }).sort((a, b) => b.max - a.max),
+    []
+  );
 
   const q = normalizeSearch(query);
   const choices = q
@@ -131,15 +138,28 @@ export const CalendarGuideSection: React.FC<CalendarGuideSectionProps> = ({
 
       {profit && (
         <View style={styles.card}>
-          <Text style={styles.muted}>Revenu brut indicatif par hectare</Text>
+          <View style={styles.profitHead}>
+            <Text style={[styles.muted, styles.flex]}>Revenu brut indicatif par hectare</Text>
+            <Text style={profit.verified ? styles.badgeOk : styles.badgeUnsure}>
+              {profit.verified ? 'Sourcé' : 'À confirmer'}
+            </Text>
+          </View>
           <Text style={styles.money}>
-            {toCfa(profit.min)} à {toCfa(profit.max)} F CFA
+            {profit.min === profit.max ? formatCfa(profit.min) : `${formatCfa(profit.min)} à ${formatCfa(profit.max)}`}
           </Text>
-          <Text style={styles.muted}>{profit.niveau}</Text>
+          {profit.rendement && profit.prix ? (
+            <>
+              <Detail label="Rendement" value={profit.rendement} unit="t/ha" />
+              <Detail label="Prix" value={profit.prix} unit="F CFA/kg" />
+            </>
+          ) : (
+            <Text style={styles.unsure}>Ancienne estimation sans source, à vérifier.</Text>
+          )}
+          <Text style={styles.muted}>Revenu brut : avant semences, engrais, main-d’œuvre et transport.</Text>
         </View>
       )}
 
-      <Text style={styles.title}>Les plus rentables</Text>
+      <Text style={styles.title}>Revenu brut le plus élevé</Text>
       <View style={styles.list}>
         {(showAllProfit ? ranking : ranking.slice(0, TOP_PREVIEW)).map((p, i) => (
           <PressableScale
@@ -152,10 +172,13 @@ export const CalendarGuideSection: React.FC<CalendarGuideSectionProps> = ({
               setCategoryId(CALENDAR_CATEGORIES_MALI.find((cat) => cat.cultures.some((c) => c.id === p.id))?.id ?? null);
             }}
           >
-            <Text style={styles.listName}>
-              {i + 1}. {p.nom}
-            </Text>
-            <Text style={styles.listValue}>jusqu’à {toCfa(p.max)} F</Text>
+            <View style={styles.flex}>
+              <Text style={styles.listName}>
+                {i + 1}. {p.nom}
+              </Text>
+              {!p.verified && <Text style={styles.unsure}>À confirmer</Text>}
+            </View>
+            <Text style={styles.listValue}>jusqu’à {formatCfa(p.max)}</Text>
           </PressableScale>
         ))}
       </View>
@@ -201,6 +224,14 @@ const styles = StyleSheet.create({
   cell: { flex: 1, height: 16, borderRadius: 4, backgroundColor: colors.gray[200], borderWidth: 2, borderColor: 'transparent' },
   cellOn: { backgroundColor: colors.success },
   cellNow: { borderColor: colors.text.primary },
+  flex: { flex: 1 },
+  unsure: { fontSize: 13, color: '#8A5A0A' },
+  profitHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  badgeOk: { fontSize: 12, fontWeight: '700', color: colors.success, backgroundColor: colors.tint, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, overflow: 'hidden' },
+  badgeUnsure: { fontSize: 12, fontWeight: '700', color: '#6B4408', backgroundColor: '#FFF1D6', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, overflow: 'hidden' },
+  detailRow: { flexDirection: 'row', gap: spacing.sm, paddingTop: spacing.sm, borderTopWidth: 1, borderTopColor: colors.gray[200] },
+  detailLabel: { width: 92, fontSize: 14, color: colors.text.secondary },
+  detailValue: { fontSize: 15, fontWeight: '700', color: colors.text.primary },
   money: { fontSize: 20, fontWeight: '700', color: colors.primary },
   list: { paddingHorizontal: spacing.md, borderRadius: radius.lg, backgroundColor: colors.white },
   listRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 52 },

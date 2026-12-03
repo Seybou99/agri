@@ -23,7 +23,7 @@ export async function capturePlantPhoto(): Promise<PlantPhotoCapture | null> {
   const result = await ImagePicker.launchCameraAsync({
     allowsEditing: true,
     aspect: [4, 3],
-    quality: 0.85,
+    quality: 1, // pas de compression ici : une seule, plus bas
   });
 
   if (result.canceled || !result.assets[0]?.uri) {
@@ -34,16 +34,14 @@ export async function capturePlantPhoto(): Promise<PlantPhotoCapture | null> {
 }
 
 export async function pickPlantPhotoFromGallery(): Promise<PlantPhotoCapture | null> {
-  const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-  if (status !== 'granted') {
-    throw new Error('Autorisez l’accès à la galerie.');
-  }
-
+  // Le sélecteur système (iOS 14+, Android 13+) n'a pas besoin d'autorisation : ouverture immédiate
   const result = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images'],
     allowsEditing: true,
     aspect: [4, 3],
-    quality: 0.85,
+    quality: 1, // pas de recompression par le sélecteur
+    // Pas de conversion HEIC → JPEG par iOS : l'application redimensionne et convertit une seule fois
+    preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current,
   });
 
   if (result.canceled || !result.assets[0]?.uri) {
