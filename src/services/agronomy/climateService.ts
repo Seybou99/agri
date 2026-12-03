@@ -12,6 +12,10 @@ export interface ClimateData {
     max: number;
   };
   monthlyRainfall: number[]; // mm par mois (12 valeurs)
+  /** Moyennes mensuelles (janvier → décembre), en °C : maximum du jour, minimum de la nuit, moyenne */
+  monthlyTempMax?: number[];
+  monthlyTempMin?: number[];
+  monthlyTempMean?: number[];
   degreeDays: number; // Somme des températures
 }
 
@@ -96,7 +100,10 @@ export async function fetchClimateData(lat: number, lng: number): Promise<Climat
     const minTemp = validMin.length ? Math.min(...validMin) : DEFAULT_CLIMATE.temperatureRange.min;
     const maxTemp = validMax.length ? Math.max(...validMax) : DEFAULT_CLIMATE.temperatureRange.max;
     const monthlyRainfall = calculateMonthlyRainfall(precipitation as Record<string, number>);
-    const degreeDays = calculateDegreeDays(validAvg, 10);
+    const degreeDays = calculateDegreeDays(validAvg, 10) / (validAvg.length / 365.25); // par an
+    const monthlyTempMax = calculateMonthlyMean(tempMax as Record<string, number>);
+    const monthlyTempMin = calculateMonthlyMean(tempMin as Record<string, number>);
+    const monthlyTempMean = calculateMonthlyMean(tempAvg as Record<string, number>);
 
     return {
       annualRainfall: Math.round(annualRainfall),
@@ -106,6 +113,9 @@ export async function fetchClimateData(lat: number, lng: number): Promise<Climat
         max: Math.round(maxTemp * 10) / 10,
       },
       monthlyRainfall,
+      monthlyTempMax,
+      monthlyTempMin,
+      monthlyTempMean,
       degreeDays: Math.round(degreeDays),
     };
   } catch (error) {
@@ -132,6 +142,21 @@ function calculateMonthlyRainfall(daily: Record<string, number>): number[] {
   }
 
   return sum.map((total, m) => (count[m] ? Math.round((total / count[m]) * daysPerMonth[m]) : 0));
+}
+
+/** Moyenne de chaque mois (janvier → décembre), valeurs -999 exclues */
+function calculateMonthlyMean(daily: Record<string, number>): number[] | undefined {
+  const sum = new Array(12).fill(0);
+  const count = new Array(12).fill(0);
+  for (const [date, raw] of Object.entries(daily)) {
+    const value = Number(raw);
+    const month = Number(date.slice(4, 6)) - 1;
+    if (month < 0 || month > 11 || !Number.isFinite(value) || value <= -50 || value >= 60) continue;
+    sum[month] += value;
+    count[month] += 1;
+  }
+  if (count.some((c) => c === 0)) return undefined;
+  return sum.map((total, m) => Math.round((total / count[m]) * 10) / 10);
 }
 
 /**

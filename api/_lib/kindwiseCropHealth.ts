@@ -8,11 +8,23 @@ import type { PlantNetImageInput } from './plantnetDiseases';
 
 const CROP_HEALTH_BASE = 'https://crop.kindwise.com/api/v1';
 
+export interface DiseaseTreatment {
+  /** Gestes de prévention */
+  prevention: string[];
+  /** Solutions biologiques */
+  biological: string[];
+  /** Vrai si le fournisseur cite un traitement chimique (texte non transmis : produits et doses à valider localement) */
+  chemicalExists: boolean;
+}
+
 export interface UnifiedDiseaseMatch {
   name: string;
   score: number;
   description?: string;
   label?: string;
+  /** Texte explicatif (symptômes, description) */
+  about?: string;
+  treatment?: DiseaseTreatment;
   images?: Array<{ url?: { m?: string; s?: string }; citation?: string }>;
 }
 
@@ -43,6 +55,28 @@ function pickLabel(details: Record<string, unknown> | undefined, fallback: strin
   return fallback;
 }
 
+/** Accepte une liste ou un texte, retourne une liste de phrases courtes */
+function toList(value: unknown): string[] {
+  const items = Array.isArray(value) ? value : typeof value === 'string' ? [value] : [];
+  return items
+    .map((v) => String(v ?? '').trim())
+    .filter(Boolean)
+    .slice(0, 6);
+}
+
+function pickTreatment(details: Record<string, unknown>): DiseaseTreatment | undefined {
+  const t = details.treatment as Record<string, unknown> | undefined;
+  if (!t || typeof t !== 'object') return undefined;
+  const treatment = {
+    prevention: toList(t.prevention),
+    biological: toList(t.biological),
+    chemicalExists: toList(t.chemical).length > 0,
+  };
+  return treatment.prevention.length || treatment.biological.length || treatment.chemicalExists
+    ? treatment
+    : undefined;
+}
+
 function mapKindwiseSuggestions(data: Record<string, unknown>): UnifiedDiseaseMatch[] {
   const result = data.result as Record<string, unknown> | undefined;
   const disease = result?.disease as Record<string, unknown> | undefined;
@@ -63,16 +97,20 @@ function mapKindwiseSuggestions(data: Record<string, unknown>): UnifiedDiseaseMa
       })
       .filter(Boolean) as UnifiedDiseaseMatch['images'];
 
-    const desc =
+    const about =
       (details.description ? String(details.description) : '') ||
       (details.wiki_description ? String(details.wiki_description) : '') ||
       (details.symptoms ? String(details.symptoms) : '');
+    const label = pickLabel(details, name);
 
     return {
       name: String(details.eppo_code ?? s.id ?? name),
       score: Number(s.probability ?? 0),
-      label: pickLabel(details, name),
-      description: desc || name,
+      label,
+      // Nom affiché : le nom courant, jamais un paragraphe
+      description: label,
+      about: about ? about.slice(0, 600) : undefined,
+      treatment: pickTreatment(details),
       images: images?.length ? images : undefined,
     };
   });
@@ -100,6 +138,8 @@ export async function identifyWithKindwiseCropHealth(
     body: JSON.stringify({
       images: images.map(toDataUri),
       similar_images: true,
+      latitude: 12.64, // Mali : aide Kindwise à classer les maladies probables
+      longitude: -8.0,
     }),
   });
 

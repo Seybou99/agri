@@ -19,6 +19,7 @@ import type { GrowthPeriod } from '@components/fieldReport';
 import type { KPICardData } from '@components/fieldReport';
 import type { GrowthChartData } from '@components/fieldReport';
 import { PLANTS_REQUIREMENTS, getMoisRecolte } from '@constants/plants';
+import { CALENDAR_CATEGORIES_MALI } from '@/data/calendarGuideMali';
 import { persistReportOffline } from '@services/persistReportOffline';
 import { loadOfflineReport } from '@services/offlineReportCache';
 import { useDiagnosticReport } from '@hooks/useDiagnosticReport';
@@ -108,44 +109,48 @@ function buildKpis(
   ];
 }
 
+/** Période de récolte du calendrier Mali (ex. « Février à mars ») */
+function calendarHarvest(cropKey: string): string | null {
+  for (const cat of CALENDAR_CATEGORIES_MALI) {
+    const culture = cat.cultures.find((c) => c.id === cropKey);
+    const step = culture?.etapes.find((e) => e.phase.toLowerCase().startsWith('récolte'));
+    if (step) return step.fin && step.fin !== step.debut ? `${step.debut} à ${step.fin.toLowerCase()}` : step.debut;
+  }
+  return null;
+}
+
+function cropName(key: string): string {
+  return (
+    PLANTS_REQUIREMENTS[key]?.name ??
+    CALENDAR_CATEGORIES_MALI.flatMap((c) => c.cultures).find((c) => c.id === key)?.nom ??
+    key
+  );
+}
+
 function buildYieldFromReport(
   parcel: { name: string; id: string; culture: string },
   crops: string[],
   matchingByCrop: Record<string, { score: number }>
 ): { parcelName: string; parcelId: string; expectedHarvest: string; yieldKgHa: string } {
   const first = crops[0];
-  const plant = first ? PLANTS_REQUIREMENTS[first] : null;
-  const match = first ? matchingByCrop[first] : null;
-  const y = plant?.yieldRange ?? { min: 20, max: 35 };
-  const factor = match ? Math.max(0.5, Math.min(1, match.score / 10)) : 1;
-  const avg = ((y.min + y.max) / 2) * factor * 1000;
-  const gs = plant?.growingSeason;
-  const recolteMois =
-    gs?.cycleLengthMonths != null && gs.start
-      ? getMoisRecolte(gs.start, gs.cycleLengthMonths)
-      : gs?.end ?? null;
-  const harvest = recolteMois ? `Récolte ${recolteMois}` : 'Selon semis';
+  const harvest = first ? calendarHarvest(first) : null;
 
-  let yieldStr: string;
-  if (crops.length > 1) {
-    const parts = crops.slice(0, 2).map((k) => {
-      const p = PLANTS_REQUIREMENTS[k];
-      const m = matchingByCrop[k];
-      const f = m ? Math.max(0.5, Math.min(1, m.score / 10)) : 1;
-      const mn = (p?.yieldRange?.min ?? 0) * 1000 * f;
-      const mx = (p?.yieldRange?.max ?? 0) * 1000 * f;
-      return `${p?.name ?? k}: ~${Math.round((mn + mx) / 2).toLocaleString('fr-FR')} kg/ha`;
-    });
-    yieldStr = parts.join(' • ');
-  } else {
-    yieldStr = `~${Math.round(avg).toLocaleString('fr-FR')} kg/ha`;
-  }
+  // Rendement seulement pour les cultures qui ont une fiche (fourchette × aptitude)
+  const parts = crops.slice(0, 2).flatMap((k) => {
+    const p = PLANTS_REQUIREMENTS[k];
+    if (!p) return [];
+    const m = matchingByCrop[k];
+    const f = m ? Math.max(0.5, Math.min(1, m.score / 10)) : 1;
+    const avg = ((p.yieldRange.min + p.yieldRange.max) / 2) * f * 1000;
+    const value = `~${Math.round(avg).toLocaleString('fr-FR')} kg/ha`;
+    return [crops.length > 1 ? `${p.name} : ${value}` : value];
+  });
 
   return {
     parcelName: parcel.name,
     parcelId: parcel.id,
-    expectedHarvest: harvest,
-    yieldKgHa: yieldStr,
+    expectedHarvest: harvest ? `Récolte ${harvest}` : 'Selon semis',
+    yieldKgHa: parts.length ? parts.join(' • ') : 'Non disponible pour cette culture',
   };
 }
 
@@ -207,7 +212,7 @@ export const FieldReportScreen: React.FC = () => {
 
   const parcel = useMemo(() => {
     if (!params?.parcelId && !crops.length) return MOCK_PARCEL_DEFAULT;
-    const names = crops.map((k) => PLANTS_REQUIREMENTS[k]?.name ?? k);
+    const names = crops.map(cropName);
     const culture = names.length ? names.join(', ') : MOCK_PARCEL_DEFAULT.culture;
     return {
       name: params?.locationName ?? 'Ma parcelle',
@@ -385,7 +390,6 @@ export const FieldReportScreen: React.FC = () => {
     .sort((a, b) => matchingByCrop[b].score - matchingByCrop[a].score);
   const bestKey = ranked[0];
   const best = bestKey ? getVerdict(matchingByCrop[bestKey].score) : null;
-  const cropName = (key: string) => PLANTS_REQUIREMENTS[key]?.name ?? key;
   const kpi = (id: string) => kpis.find((k) => k.id === id)?.value ?? '—';
 
   const facts = [

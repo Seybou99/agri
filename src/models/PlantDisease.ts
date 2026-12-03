@@ -6,11 +6,21 @@ export interface PlantDiseaseReferenceImage {
   url?: { o?: string; m?: string; s?: string };
 }
 
+export interface PlantDiseaseTreatment {
+  prevention: string[];
+  biological: string[];
+  chemicalExists: boolean;
+}
+
+export type PlantPart = 'leaf' | 'fruit' | 'auto';
+
 export interface PlantDiseaseMatch {
   name: string;
   score: number;
   description?: string;
   label?: string;
+  about?: string;
+  treatment?: PlantDiseaseTreatment;
   images?: PlantDiseaseReferenceImage[];
 }
 

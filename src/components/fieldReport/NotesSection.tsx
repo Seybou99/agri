@@ -1,8 +1,15 @@
-import React from 'react';
+/**
+ * Onglet Notes : pour chaque culture, ce qu'il faut surveiller puis les conseils.
+ */
+import React, { useState } from 'react';
 import { View, Text, StyleSheet, ViewStyle } from 'react-native';
-import { colors, spacing, typography } from '@theme';
+import { colors, radius, spacing } from '@theme';
 import type { IdealCropItem } from '@hooks/useDiagnosticReport';
 import type { MatchingResult } from '@services/agronomy/matchingEngine';
+import { PLANTS_REQUIREMENTS } from '@constants/plants';
+import { Icon } from '@components/common/Icon';
+import { PressableScale } from '@components/common/PressableScale';
+import { getVerdict } from '@utils/verdict';
 
 interface NotesSectionProps {
   idealCrops: IdealCropItem[];
@@ -11,137 +18,119 @@ interface NotesSectionProps {
   style?: ViewStyle;
 }
 
-/**
- * Section Notes : alertes et recommandations du diagnostic (matching).
- * Agrège les alertes/recos des cultures sélectionnées ou des cultures idéales.
- */
+const Line: React.FC<{ text: string; kind: 'alert' | 'tip' }> = ({ text, kind }) => (
+  <View style={styles.line}>
+    <Icon
+      name={kind === 'alert' ? 'alert' : 'check'}
+      size={18}
+      color={kind === 'alert' ? colors.warning : colors.success}
+      strokeWidth={kind === 'alert' ? 2 : 3}
+    />
+    <Text style={styles.lineText}>{text}</Text>
+  </View>
+);
+
 export const NotesSection: React.FC<NotesSectionProps> = ({
   idealCrops,
   matchingByCrop,
   selectedCrops,
   style,
 }) => {
-  const alerts: string[] = [];
-  const recommendations: string[] = [];
-  const seenAlert = new Set<string>();
-  const seenReco = new Set<string>();
+  // Cultures choisies qui ont une fiche, sinon les mieux adaptées
+  const mine = selectedCrops.filter((k) => matchingByCrop[k]);
+  const items = mine.length
+    ? mine.map((key) => ({ key, result: matchingByCrop[key] }))
+    : idealCrops.map(({ key, result }) => ({ key, result }));
+  const missing = selectedCrops.filter((k) => !matchingByCrop[k]);
+  const [open, setOpen] = useState<string | null>(items[0]?.key ?? null);
 
-  const addFrom = (result: MatchingResult) => {
-    for (const a of result.alerts) {
-      if (!seenAlert.has(a)) {
-        seenAlert.add(a);
-        alerts.push(a);
-      }
-    }
-    for (const r of result.recommendations) {
-      if (!seenReco.has(r)) {
-        seenReco.add(r);
-        recommendations.push(r);
-      }
-    }
-  };
-
-  if (selectedCrops.length) {
-    for (const k of selectedCrops) {
-      const m = matchingByCrop[k];
-      if (m) addFrom(m);
-    }
+  if (!items.length) {
+    return <Text style={styles.empty}>Aucune note pour ce terrain.</Text>;
   }
-  if (alerts.length === 0 && recommendations.length === 0 && idealCrops.length) {
-    for (const { result } of idealCrops) addFrom(result);
-  }
-
-  const hasAny = alerts.length > 0 || recommendations.length > 0;
 
   return (
     <View style={[styles.container, style]}>
-      <Text style={styles.title}>Notes du diagnostic</Text>
-      <Text style={styles.subtitle}>
-        Alertes et recommandations selon le sol, le climat et les cultures.
-      </Text>
-
-      {!hasAny && (
-        <View style={styles.empty}>
-          <Text style={styles.emptyText}>
-            Aucune alerte ni recommandation spécifique pour cette zone.
-          </Text>
-          <Text style={styles.hint}>
-            Les cultures idéales (onglet Analyse) sont adaptées au pH, à l'humidité et à la pluviométrie.
-          </Text>
-        </View>
+      {!mine.length && selectedCrops.length > 0 && (
+        <Text style={styles.info}>
+          Pas encore de fiche détaillée pour vos cultures : voici les notes des cultures les mieux adaptées.
+        </Text>
       )}
 
-      {alerts.length > 0 && (
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Alertes</Text>
-          {alerts.map((a, i) => (
-            <Text key={i} style={styles.bullet}>⚠ {a}</Text>
-          ))}
-        </View>
-      )}
+      {items.map(({ key, result }) => {
+        const name = PLANTS_REQUIREMENTS[key]?.name ?? key;
+        const verdict = getVerdict(result.score);
+        const isOpen = open === key;
+        const nothing = !result.alerts.length && !result.recommendations.length;
+        return (
+          <View key={key} style={styles.card}>
+            <PressableScale
+              style={styles.head}
+              scaleTo={0.98}
+              onPress={() => setOpen(isOpen ? null : key)}
+              accessibilityState={{ expanded: isOpen }}
+            >
+              <View style={styles.flex}>
+                <Text style={styles.name}>{name}</Text>
+                <Text style={styles.meta}>
+                  {verdict.label}
+                  {result.alerts.length
+                    ? ` · ${result.alerts.length} point${result.alerts.length > 1 ? 's' : ''} à surveiller`
+                    : ''}
+                </Text>
+              </View>
+              <Icon name={isOpen ? 'close' : 'down'} size={18} color={colors.text.secondary} />
+            </PressableScale>
 
-      {recommendations.length > 0 && (
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Recommandations</Text>
-          {recommendations.map((r, i) => (
-            <Text key={i} style={styles.bullet}>• {r}</Text>
-          ))}
-        </View>
+            {isOpen && (
+              <View style={styles.body}>
+                {nothing && <Text style={styles.meta}>Rien de particulier à signaler pour ce terrain.</Text>}
+                {result.alerts.length > 0 && (
+                  <View style={styles.block}>
+                    <Text style={styles.blockTitle}>À surveiller</Text>
+                    {result.alerts.map((a) => <Line key={a} text={a} kind="alert" />)}
+                  </View>
+                )}
+                {result.recommendations.length > 0 && (
+                  <View style={styles.block}>
+                    <Text style={styles.blockTitle}>Conseils</Text>
+                    {result.recommendations.map((r) => <Line key={r} text={r} kind="tip" />)}
+                  </View>
+                )}
+              </View>
+            )}
+          </View>
+        );
+      })}
+
+      {mine.length > 0 && missing.length > 0 && (
+        <Text style={styles.info}>
+          {missing.length} de vos cultures n’ont pas encore de fiche détaillée : pas de notes pour elles.
+        </Text>
       )}
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  title: {
-    fontSize: typography.h4.fontSize,
-    fontWeight: typography.h4.fontWeight,
-    color: colors.text.primary,
-    marginBottom: spacing.xs,
+  container: { gap: spacing.sm },
+  flex: { flex: 1 },
+  empty: { fontSize: 16, color: colors.text.secondary, textAlign: 'center', paddingVertical: spacing.xl },
+  info: {
+    padding: spacing.md,
+    borderRadius: radius.md,
+    overflow: 'hidden',
+    backgroundColor: colors.tint,
+    color: colors.primary,
+    fontSize: 14,
+    lineHeight: 20,
   },
-  subtitle: {
-    fontSize: typography.caption.fontSize,
-    color: colors.text.secondary,
-    marginBottom: spacing.lg,
-  },
-  empty: {
-    backgroundColor: colors.white,
-    borderRadius: 16,
-    padding: spacing.lg,
-    marginBottom: spacing.lg,
-  },
-  emptyText: {
-    fontSize: typography.body.fontSize,
-    color: colors.text.secondary,
-    marginBottom: spacing.sm,
-  },
-  hint: {
-    fontSize: typography.caption.fontSize,
-    color: colors.text.secondary,
-    fontStyle: 'italic',
-  },
-  card: {
-    backgroundColor: colors.white,
-    borderRadius: 16,
-    padding: spacing.lg,
-    marginBottom: spacing.lg,
-    shadowColor: colors.black,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  cardTitle: {
-    fontSize: typography.bodySmall.fontSize,
-    fontWeight: '600',
-    color: colors.text.primary,
-    marginBottom: spacing.sm,
-  },
-  bullet: {
-    fontSize: typography.body.fontSize,
-    color: colors.text.secondary,
-    lineHeight: 22,
-    marginBottom: 4,
-  },
+  card: { borderRadius: radius.lg, backgroundColor: colors.white, overflow: 'hidden' },
+  head: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md, minHeight: 64 },
+  name: { fontSize: 17, fontWeight: '700', color: colors.text.primary },
+  meta: { fontSize: 14, lineHeight: 20, color: colors.text.secondary },
+  body: { gap: spacing.md, padding: spacing.md, borderTopWidth: 1, borderTopColor: colors.gray[200] },
+  block: { gap: spacing.sm },
+  blockTitle: { fontSize: 15, fontWeight: '700', color: colors.text.primary },
+  line: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
+  lineText: { flex: 1, fontSize: 15, lineHeight: 22, color: colors.text.primary },
 });

@@ -44,7 +44,7 @@ export const PLANTS_REQUIREMENTS: Record<string, PlantRequirements> = {
     waterNeeds: 'moyen',
     growingSeason: {
       start: 'octobre',
-      cycleLengthMonths: 2,
+      cycleLengthMonths: 5, // pépinière oct. → récolte mars (calendrier Mali)
     },
     yieldRange: {
       min: 20,
@@ -77,8 +77,8 @@ export const PLANTS_REQUIREMENTS: Record<string, PlantRequirements> = {
     },
     waterNeeds: 'élevé',
     growingSeason: {
-      start: 'septembre',
-      cycleLengthMonths: 3,
+      start: 'octobre',
+      cycleLengthMonths: 4, // semis oct. → récolte févr. (calendrier : janv.–mars)
     },
     yieldRange: {
       min: 15,

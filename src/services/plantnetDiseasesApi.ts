@@ -5,7 +5,12 @@
  */
 
 import { getApiBaseUrl } from '@config/apiBase';
-import type { PlantDiseaseIdentifyResult, PlantDiseaseMatch } from '@models/PlantDisease';
+import type {
+  PlantDiseaseIdentifyResult,
+  PlantDiseaseMatch,
+  PlantDiseaseTreatment,
+  PlantPart,
+} from '@models/PlantDisease';
 
 export interface DiseaseImagePayload {
   base64: string;
@@ -13,7 +18,8 @@ export interface DiseaseImagePayload {
 }
 
 export async function identifyPlantDiseases(
-  images: DiseaseImagePayload[]
+  images: DiseaseImagePayload[],
+  organ: PlantPart = 'auto'
 ): Promise<PlantDiseaseIdentifyResult> {
   const base = getApiBaseUrl();
   if (!base) {
@@ -28,7 +34,7 @@ export async function identifyPlantDiseases(
   const res = await fetch(`${base}/api/v1/plantnet/diseases`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ images }),
+    body: JSON.stringify({ images, organ }),
   });
 
   const text = await res.text();
@@ -66,6 +72,8 @@ export async function identifyPlantDiseases(
     score: Number(r.score ?? 0),
     description: r.description ? String(r.description) : undefined,
     label: r.label ? String(r.label) : undefined,
+    about: r.about ? String(r.about) : undefined,
+    treatment: toTreatment(r.treatment),
     images: Array.isArray(r.images)
       ? (r.images as PlantDiseaseMatch['images'])
       : undefined,
@@ -84,6 +92,17 @@ export async function identifyPlantDiseases(
       json.remainingCredits != null ? Number(json.remainingCredits) : undefined,
     fallbackUsed: Boolean(json.fallbackUsed),
     query: json.query as Record<string, unknown> | undefined,
+  };
+}
+
+function toTreatment(value: unknown): PlantDiseaseTreatment | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const t = value as Record<string, unknown>;
+  const list = (v: unknown) => (Array.isArray(v) ? v.map(String).filter(Boolean) : []);
+  return {
+    prevention: list(t.prevention),
+    biological: list(t.biological),
+    chemicalExists: Boolean(t.chemicalExists),
   };
 }
 

@@ -22,6 +22,7 @@ const PATHS = {
   rain: 'M7 15h10a4 4 0 000-8 6 6 0 00-11.500 1.500A3.300 3.300 0 007 15zM8 18l-1 3M12 18l-1 3M16 18l-1 3',
   storm: 'M7 14h10a4 4 0 000-8 6 6 0 00-11.500 1.500A3.300 3.300 0 007 14zM12 15l-2 4h4l-2 4',
   fog: 'M4 8h16M4 12h12M8 16h12M4 20h12',
+  alert: 'M12 4L2.5 20h19zM12 10v4M12 17v.5',
 } as const;
 
 export type IconName = keyof typeof PATHS;

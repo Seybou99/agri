@@ -161,6 +161,17 @@ function calculateSoilScore(
 /**
  * Calcule le score climatique (0-10)
  */
+const MONTHS_FR = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+const MONTH_INDEX = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+
+/** Mois de la saison de culture (index 0–11), du semis à la récolte */
+function seasonMonths(plant: PlantRequirements): number[] | null {
+  const start = MONTH_INDEX.indexOf(plant.growingSeason.start.toLowerCase());
+  const length = plant.growingSeason.cycleLengthMonths;
+  if (start < 0 || !length) return null;
+  return Array.from({ length: length + 1 }, (_, i) => (start + i) % 12);
+}
+
 function calculateClimateScore(
   plant: PlantRequirements,
   climate: ClimateData,
@@ -168,39 +179,53 @@ function calculateClimateScore(
   recommendations: string[]
 ): number {
   let score = 10;
-  
-  // Vérifier la température moyenne
-  if (climate.averageTemperature < plant.climate.tempMin || 
-      climate.averageTemperature > plant.climate.tempMax) {
+  const months = seasonMonths(plant);
+  const { monthlyTempMax: tMax, monthlyTempMin: tMin, monthlyTempMean: tMean } = climate;
+
+  // Climat de la saison de culture quand on l'a, sinon moyennes de l'année
+  const seasonal = Boolean(months && tMax && tMin && tMean);
+  const pick = (values: number[]) => (months as number[]).map((m) => values[m]);
+  const period = seasonal
+    ? `pendant la saison (${MONTHS_FR[(months as number[])[0]]} à ${MONTHS_FR[(months as number[])[(months as number[]).length - 1]]})`
+    : 'sur l’année';
+  const meanTemp = seasonal
+    ? pick(tMean as number[]).reduce((s, v) => s + v, 0) / (months as number[]).length
+    : climate.averageTemperature;
+  // Journées chaudes : moyenne des maxima du mois le plus chaud (et non le record sur 5 ans)
+  const hotDays = seasonal ? Math.max(...pick(tMax as number[])) : null;
+  // Nuits : moyenne des minima du mois le plus frais de la saison
+  const coolNights = seasonal ? Math.min(...pick(tMin as number[])) : null;
+  const round = (n: number) => Math.round(n * 10) / 10;
+
+  if (meanTemp < plant.climate.tempMin || meanTemp > plant.climate.tempMax) {
     score -= 2;
-    alerts.push(`Température moyenne (${climate.averageTemperature}°C) hors de la plage optimale`);
+    alerts.push(`Température moyenne ${period} (${round(meanTemp)} °C) hors de la plage optimale (${plant.climate.tempMin}–${plant.climate.tempMax} °C)`);
   }
-  
-  // Vérifier les températures extrêmes
-  if (climate.temperatureRange.max > plant.climate.tempMax + 5) {
+
+  if (hotDays != null && hotDays > plant.climate.tempMax + 5) {
     score -= 1.5;
-    alerts.push(`Risque de stress thermique (températures jusqu'à ${climate.temperatureRange.max}°C)`);
-    recommendations.push('Prévoir une irrigation de refroidissement ou ombrage');
+    alerts.push(`Risque de stress thermique : ${round(hotDays)} °C en journée ${period}`);
+    recommendations.push('Prévoir ombrage, paillage ou irrigation aux heures fraîches');
     addIrrigationAdvice(plant, recommendations);
   }
-  
-  // Vérifier la température nocturne (si spécifiée et donnée valide : pas de valeur manquante type -999)
-  const nightTemp = climate.temperatureRange.min;
-  const isNightTempValid = nightTemp > -100 && nightTemp < 60 && Number.isFinite(nightTemp);
-  if (plant.climate.tempIdealNight && isNightTempValid) {
-    if (nightTemp < plant.climate.tempIdealNight.min ||
-        nightTemp > plant.climate.tempIdealNight.max) {
+
+  if (plant.climate.tempIdealNight && coolNights != null) {
+    const { min, max } = plant.climate.tempIdealNight;
+    // Tolérance de 2 °C : moyenne mensuelle, pas une mesure de la nuit
+    if (coolNights < min - 2 || coolNights > max + 2) {
       score -= 1;
-      alerts.push(`Température nocturne (${nightTemp}°C) non optimale pour la bulbaison/floraison`);
+      alerts.push(`Nuits ${period} autour de ${round(coolNights)} °C, idéal ${min}–${max} °C pour la bulbaison/floraison`);
     }
   }
-  
-  // Vérifier les degrés-jours (si spécifié)
-  if (plant.climate.degreeDays && climate.degreeDays < plant.climate.degreeDays * 0.8) {
-    score -= 1;
-    alerts.push('Somme de températures insuffisante pour un cycle complet');
+
+  if (plant.climate.degreeDays && seasonal) {
+    const seasonDegreeDays = pick(tMean as number[]).reduce((s, v) => s + Math.max(0, v - 10) * 30.4, 0);
+    if (seasonDegreeDays < plant.climate.degreeDays * 0.8) {
+      score -= 1;
+      alerts.push('Somme de températures insuffisante pour un cycle complet');
+    }
   }
-  
+
   return Math.max(0, Math.min(10, score));
 }
 

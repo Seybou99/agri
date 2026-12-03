@@ -60,7 +60,11 @@ interface PlantNetAttempt {
   detail?: unknown;
 }
 
-async function tryPlantNet(images: PlantNetImageInput[]): Promise<PlantNetAttempt> {
+/** Valeurs acceptées par Pl@ntNet pour la partie photographiée */
+const ORGANS = ['leaf', 'fruit', 'auto'] as const;
+type Organ = (typeof ORGANS)[number];
+
+async function tryPlantNet(images: PlantNetImageInput[], organ: Organ): Promise<PlantNetAttempt> {
   const apiKey = process.env.PLANTNET_API_KEY ?? process.env.PLANTNET_KEY;
   if (!apiKey) {
     return { ok: false, quotaExceeded: true };
@@ -74,7 +78,7 @@ async function tryPlantNet(images: PlantNetImageInput[]): Promise<PlantNetAttemp
     const ext = mimeType === 'image/png' ? 'png' : 'jpg';
     const blob = new Blob([buffer], { type: mimeType });
     form.append('images', blob, `plant.${ext}`);
-    form.append('organs', 'auto');
+    form.append('organs', organ);
   }
 
   const url = new URL('https://my-api.plantnet.org/v2/diseases/identify');
@@ -119,8 +123,9 @@ export async function handlePlantDiseaseIdentify(
     return;
   }
 
-  const body = req.body as { images?: PlantNetImageInput[] } | undefined;
+  const body = req.body as { images?: PlantNetImageInput[]; organ?: string } | undefined;
   const images = body?.images;
+  const organ: Organ = (ORGANS as readonly string[]).includes(body?.organ ?? '') ? (body!.organ as Organ) : 'auto';
 
   if (!Array.isArray(images) || images.length === 0) {
     res.status(400).json({ error: 'Au moins une image est requise.' });
@@ -132,7 +137,7 @@ export async function handlePlantDiseaseIdentify(
   }
 
   try {
-    const plantNet = await tryPlantNet(images);
+    const plantNet = await tryPlantNet(images, organ);
 
     if (plantNet.ok) {
       res.status(200).json(plantNet.data);
