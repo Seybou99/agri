@@ -10,7 +10,6 @@ En local : `vercel dev` puis `http://localhost:3000/api`
 |---------|--------|-------------|
 | GET | `/api/v1/health` | Santé de l’API |
 | GET | `/api/v1/weather?lat=12.63&lng=-7.92` | Météo (proxy OpenWeather + cache 10 min) |
-| POST | `/api/v1/report-pdf` | Export PDF rapport (body: rapport JSON) |
 | GET | `/api/v1/cultures` | Liste cultures (`?categorie=`, `?rentable=true`, `?irrigue=true`) |
 | GET | `/api/v1/cultures/:id` | Détail culture (ex. `/api/v1/cultures/oignon`) |
 | GET | `/api/v1/calendar?culture=mais` | Calendrier cultural (semis, récolte) |

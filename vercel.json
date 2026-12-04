@@ -7,8 +7,7 @@
     "api/getSoilFromISDA.ts": { "maxDuration": 15 },
     "api/getSoilFromGEE.ts": { "maxDuration": 10 },
     "api/v1/weather.ts": { "maxDuration": 15 },
-    "api/v1/report-pdf.ts": { "maxDuration": 30 },
-    "api/v1/[...slug].ts": { "maxDuration": 10 },
+    "api/v1/[...slug].ts": { "maxDuration": 30 },
     "api/v1/plantnet/diseases.ts": { "maxDuration": 30 }
   }
 }

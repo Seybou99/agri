@@ -38,6 +38,8 @@ export interface ParcelSeasonSummary {
   offlineAvailable: boolean;
 }
 
+import type { ParcelShape } from './ParcelShape';
+
 export interface OfflineCachedReport {
   parcelId: string;
   parcelStableKey: string;
@@ -59,6 +61,9 @@ export interface OfflineCachedReport {
   topCropKey?: string;
   topCropName?: string;
   aptitudeScore?: number;
+  /** Champ tracé avec les bornes du plan */
+  parcelShape?: ParcelShape;
+  irrigated?: boolean;
 }
 
 export interface ParcelHistoryGroup {

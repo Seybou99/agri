@@ -11,6 +11,9 @@ import {
   ReportTabs,
   GrowthChart,
   NotesSection,
+  ParcelShapeSketch,
+  NdviCard,
+  SowingCard,
 } from '@components/fieldReport';
 import { AnalysisSection } from '@components/fieldReport/AnalysisSection';
 import { CalendarGuideSection } from '@components/fieldReport/CalendarGuideSection';
@@ -29,10 +32,13 @@ import { isDefaultClimateData } from '@services/agronomy/climateService';
 import { useRecommendationsFromApi } from '../hooks/useRecommendationsFromApi';
 import { getCropProfit, formatCfa } from '@/data/rentabiliteMali';
 import { useAgroData } from '../hooks/useAgroData';
-import { API_URL } from 'react-native-dotenv';
 import { triggerHaptic } from '@utils/haptics';
 import { getVerdict } from '@utils/verdict';
-import { SLOW_NETWORK_MESSAGE, UPLOAD_TIMEOUT_MS } from '@utils/fetchTimeout';
+import * as Print from 'expo-print';
+import { buildReportHtml } from '@services/report/reportHtml';
+import type { ParcelShape } from '@models/ParcelShape';
+import type { MatchingResult } from '@services/agronomy/matchingEngine';
+import { phaseMonths } from '@utils/calendarMonths';
 
 const MOCK_PARCEL_DEFAULT = {
   name: 'Parcelle oignon',
@@ -52,6 +58,7 @@ type FieldReportParams = {
   lng?: number;
   locationName?: string;
   irrigated?: boolean;
+  parcelShape?: ParcelShape;
 };
 
 function formatDecimalFr(n: number, digits = 1): string {
@@ -181,15 +188,20 @@ export const FieldReportScreen: React.FC = () => {
   const route = useRoute();
   const params = route.params as FieldReportParams | undefined;
   const [activeTab, setActiveTab] = useState<ReportTabId>('Résumé');
-  const [growthPeriod, setGrowthPeriod] = useState<GrowthPeriod>('M');
+  const [growthPeriod, setGrowthPeriod] = useState<GrowthPeriod>('Y');
   const [exportingPdf, setExportingPdf] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
 
   const lat = params?.lat;
   const lng = params?.lng;
   const crops = params?.crops ?? [];
+  // Champ tracé et irrigation : passés à l'ouverture, sinon relus dans le rapport enregistré
+  const [cachedShape, setCachedShape] = useState<ParcelShape | undefined>();
+  const [cachedIrrigated, setCachedIrrigated] = useState<boolean | undefined>();
+  const parcelShape = params?.parcelShape ?? cachedShape;
+  const irrigated = params?.irrigated ?? cachedIrrigated ?? false;
   const { soil, climate, matchingByCrop, idealCrops, otherCrops, loading, error, fromCache, cachedAt, staleClimate, refetch } =
-    useDiagnosticReport(lat, lng, crops, { parcelId: params?.parcelId, irrigated: params?.irrigated });
+    useDiagnosticReport(lat, lng, crops, { parcelId: params?.parcelId, irrigated });
   const [cachedRecommendations, setCachedRecommendations] = useState<ApiRecommendationRow[]>([]);
   const { recommendations: apiRecommendations } = useRecommendationsFromApi({
     pluviometrieMm: climate?.annualRainfall,
@@ -203,6 +215,8 @@ export const FieldReportScreen: React.FC = () => {
       if (cached?.apiRecommendations?.length) {
         setCachedRecommendations(cached.apiRecommendations);
       }
+      if (cached?.parcelShape) setCachedShape(cached.parcelShape);
+      if (cached?.irrigated != null) setCachedIrrigated(cached.irrigated);
     });
   }, [params?.parcelId]);
 
@@ -265,8 +279,12 @@ export const FieldReportScreen: React.FC = () => {
       topCropName: top.name,
       aptitudeScore: top.result.score,
       harvestLabel,
+      parcelShape,
+      irrigated,
     });
   }, [
+    parcelShape,
+    irrigated,
     loading,
     fromCache,
     params?.parcelId,
@@ -294,79 +312,106 @@ export const FieldReportScreen: React.FC = () => {
   }, [navigation]);
 
   const handleExportPdf = useCallback(async () => {
-    const baseUrl = typeof API_URL === 'string' && API_URL && !API_URL.includes('example.com') ? API_URL.trim() : null;
-    if (!baseUrl) {
-      Alert.alert(
-        'Export PDF',
-        'Configurez API_URL dans .env (URL de votre API Vercel) pour activer l\'export PDF.',
-        [{ text: 'OK' }]
-      );
+    if (lat == null || lng == null) {
+      Alert.alert('Export PDF', 'Ce rapport n’a pas de localisation.');
       return;
     }
+    triggerHaptic();
     setExportingPdf(true);
     try {
-      const payload = {
-        parcel: { ...parcel, surfaceHa: parcel.surfaceHa },
-        kpis,
-        yield: yieldData,
-        growth: { value: growthData.value, trend: growthData.trend, period: growthData.period },
-        recommendations: idealCrops.slice(0, 5).map((c) => (typeof c === 'string' ? c : (c as { name?: string }).name) || String(c)),
-      };
-      const url = `${baseUrl.replace(/\/$/, '')}/api/v1/report-pdf`;
-      const arrayBuffer = await new Promise<ArrayBuffer>((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
-        xhr.open('POST', url);
-        xhr.setRequestHeader('Content-Type', 'application/json');
-        xhr.responseType = 'arraybuffer';
-        xhr.onload = () => {
-          if (xhr.status >= 200 && xhr.status < 300 && xhr.response) {
-            resolve(xhr.response);
-            return;
-          }
-          if (xhr.status >= 400) {
-            try {
-              const raw = xhr.response ? new TextDecoder().decode(new Uint8Array(xhr.response)) : '';
-              const err = raw ? JSON.parse(raw) : {};
-              reject(new Error((err as { message?: string }).message || `Erreur ${xhr.status}`));
-            } catch {
-              reject(new Error(`Erreur ${xhr.status}`));
-            }
-            return;
-          }
-          reject(new Error('Réponse vide'));
-        };
-        xhr.onerror = () => reject(new Error('Erreur réseau'));
-        xhr.timeout = UPLOAD_TIMEOUT_MS;
-        xhr.ontimeout = () => reject(new Error(SLOW_NETWORK_MESSAGE));
-        xhr.send(JSON.stringify(payload));
+      const toReportCrop = (item: { key: string; name: string; result: MatchingResult }) => ({
+        ...item,
+        chosen: crops.includes(item.key),
+        seeds: PLANTS_REQUIREMENTS[item.key]?.seedTypes,
+        tips: PLANTS_REQUIREMENTS[item.key]?.practicalTips,
       });
-      const bytes = new Uint8Array(arrayBuffer);
-      const base64 =
-        typeof Buffer !== 'undefined'
-          ? Buffer.from(bytes).toString('base64')
-          : (() => {
-              let b = '';
-              const chunk = 0x8000;
-              for (let i = 0; i < bytes.length; i += chunk) {
-                b += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk) as unknown as number[]);
-              }
-              return (global as any).btoa ? (global as any).btoa(b) : b;
-            })();
-      const filename = `rapport-senegundo-${parcel.id}-${Date.now()}.pdf`;
-      const path = `${FileSystem.cacheDirectory}${filename}`;
-      await FileSystem.writeAsStringAsync(path, base64, { encoding: FileSystem.EncodingType.Base64 });
-      const canShare = await Sharing.isAvailableAsync();
-      if (canShare) {
-        await Sharing.shareAsync(path, { mimeType: 'application/pdf', dialogTitle: 'Exporter le rapport' });
+      const chosen = crops
+        .filter((key) => matchingByCrop[key])
+        .sort((a, b) => matchingByCrop[b].score - matchingByCrop[a].score)
+        .map((key) => toReportCrop({ key, name: cropName(key), result: matchingByCrop[key] }));
+      const allCultures = CALENDAR_CATEGORIES_MALI.flatMap((c) => c.cultures);
+
+      const html = buildReportHtml({
+        generatedAt: new Date(),
+        placeName: params?.locationName ?? 'Ma parcelle',
+        lat,
+        lng,
+        surfaceHa: parcel.surfaceHa,
+        irrigated,
+        parcelShape,
+        chosen,
+        ranking: [...idealCrops, ...otherCrops].map(toReportCrop),
+        soil,
+        soilEstimated: soil != null && isDefaultSoilData(soil),
+        climate,
+        climateEstimated: climate != null && isDefaultClimateData(climate),
+        harvest: yieldData.expectedHarvest.replace(/^Récolte /, ''),
+        yieldText: yieldData.yieldKgHa,
+        profits: crops.flatMap((id) => {
+          const profit = getCropProfit(id);
+          return profit ? [{ name: cropName(id), profit }] : [];
+        }),
+        calendars: crops.flatMap((id) => {
+          const culture = allCultures.find((c) => c.id === id);
+          return culture
+            ? [{ name: culture.nom, phases: culture.etapes.map((e) => ({ phase: e.phase, months: phaseMonths(e.debut, e.fin) })) }]
+            : [];
+        }),
+        apiRecommendations: displayRecommendations.map((r) => ({ culture: r.culture, score: r.score })),
+        weatherNow: agroData.available ? agroData.weather : null,
+        offlineSince: fromCache ? cachedAt : null,
+      });
+
+      // A4 en points (sinon iOS prend le format lettre américain), marges du rapport
+      const { uri } = await Print.printToFileAsync({
+        html,
+        base64: false,
+        width: 595,
+        height: 842,
+        margins: { left: 36, right: 36, top: 40, bottom: 44 },
+      });
+      // Nom lisible : rapport-senegundo-<lieu>-<date>.pdf
+      const slug = (params?.locationName ?? 'parcelle')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-zA-Z0-9]+/g, '-')
+        .replace(/^-|-$/g, '')
+        .toLowerCase()
+        .slice(0, 40);
+      const target = `${FileSystem.cacheDirectory}rapport-senegundo-${slug || 'parcelle'}-${new Date().toISOString().slice(0, 10)}.pdf`;
+      await FileSystem.deleteAsync(target, { idempotent: true });
+      await FileSystem.moveAsync({ from: uri, to: target });
+
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(target, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: 'Exporter le rapport' });
       } else {
-        Alert.alert('PDF généré', `Fichier enregistré : ${path}`, [{ text: 'OK' }]);
+        Alert.alert('PDF généré', `Fichier enregistré : ${target}`);
       }
     } catch (e) {
-      Alert.alert('Export PDF', e instanceof Error ? e.message : 'Impossible de générer le PDF.', [{ text: 'OK' }]);
+      Alert.alert('Export PDF', e instanceof Error ? e.message : 'Impossible de générer le PDF.');
     } finally {
       setExportingPdf(false);
     }
-  }, [parcel, kpis, yieldData, growthData, idealCrops]);
+  }, [
+    lat,
+    lng,
+    crops,
+    matchingByCrop,
+    params?.locationName,
+    parcel.surfaceHa,
+    irrigated,
+    parcelShape,
+    idealCrops,
+    otherCrops,
+    soil,
+    climate,
+    yieldData,
+    displayRecommendations,
+    agroData.available,
+    agroData.weather,
+    fromCache,
+    cachedAt,
+  ]);
 
   const handleBuySeeds = useCallback(
     (cropKey: string) => {
@@ -481,7 +526,7 @@ export const FieldReportScreen: React.FC = () => {
                   </View>
                   <Text style={styles.verdictPercent}>Adapté à {best.percent} % à votre terrain</Text>
                   <Text style={styles.verdictNote}>
-                    {params?.irrigated ? 'Avec irrigation' : 'Sans irrigation'} · Fiche de culture en attente de validation par un agronome
+                    {irrigated ? 'Avec irrigation' : 'Sans irrigation'} · Fiche de culture en attente de validation par un agronome
                   </Text>
                 </>
               ) : (
@@ -513,8 +558,51 @@ export const FieldReportScreen: React.FC = () => {
               </>
             )}
 
+            {lat != null && lng != null && (
+              <>
+                <Text style={styles.sectionTitle}>A-t-il assez plu pour semer ?</Text>
+                <View style={styles.card}>
+                  <SowingCard lat={lat} lng={lng} irrigated={irrigated} />
+                </View>
+              </>
+            )}
+
             <Text style={styles.sectionTitle}>L&apos;essentiel</Text>
-            {renderRows(facts)}
+            <View style={styles.card}>
+              {facts.map((row, i) => (
+                <React.Fragment key={row.label}>
+                  <View style={[styles.row, i > 0 && styles.rowBorder]}>
+                    <Text style={styles.rowLabel}>{row.label}</Text>
+                    <Text style={styles.rowValue}>{row.value}</Text>
+                  </View>
+                  {/* Champ tracé avec les bornes du plan, juste sous la pluie */}
+                  {row.label === 'Pluie' && parcelShape && (
+                    <View style={[styles.shapeBlock, styles.rowBorder]}>
+                      <View style={styles.shapeHead}>
+                        <Text style={styles.rowLabel}>Champ tracé</Text>
+                        <Text style={styles.shapeMeta}>
+                          {String(parcelShape.areaHa).replace('.', ',')} ha · {parcelShape.corners.length} bornes
+                        </Text>
+                      </View>
+                      <ParcelShapeSketch shape={parcelShape} />
+                    </View>
+                  )}
+                </React.Fragment>
+              ))}
+            </View>
+
+            {/* Suivi satellite : seulement pour un champ tracé avec ses bornes */}
+            <Text style={styles.sectionTitle}>Suivi satellite</Text>
+            <View style={styles.card}>
+              {parcelShape ? (
+                <NdviCard shape={parcelShape} />
+              ) : (
+                <Text style={styles.ndviHint}>
+                  Tracez votre champ avec les bornes du plan (carte → coordonnées X/Y) pour suivre sa verdure par
+                  satellite, passage après passage.
+                </Text>
+              )}
+            </View>
 
             <Button
               title={showDetails ? 'Masquer le détail' : 'Voir le détail du sol'}
@@ -668,6 +756,10 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.md, paddingVertical: spacing.md },
   footnote: { fontSize: 13, color: colors.text.secondary, marginTop: -spacing.sm },
   rowBorder: { borderTopWidth: 1, borderTopColor: colors.gray[200] },
+  shapeBlock: { paddingVertical: spacing.md, gap: spacing.sm },
+  shapeHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
+  ndviHint: { fontSize: 15, color: colors.text.secondary, paddingVertical: spacing.md, lineHeight: 21 },
+  shapeMeta: { fontSize: 16, fontWeight: '700', color: colors.text.primary },
   rowLabel: { fontSize: 16, color: colors.text.secondary },
   rowValue: { flex: 1, textAlign: 'right', fontSize: 16, fontWeight: '700', color: colors.text.primary },
   footer: {

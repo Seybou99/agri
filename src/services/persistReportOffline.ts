@@ -8,6 +8,8 @@ import type { ClimateData } from '@services/agronomy/climateService';
 import type { MatchingResult } from '@services/agronomy/matchingEngine';
 import type { IdealCropItem } from '@hooks/useDiagnosticReport';
 
+import type { ParcelShape } from '@models/ParcelShape';
+
 export interface PersistReportInput {
   parcelId: string;
   locationName: string;
@@ -25,6 +27,8 @@ export interface PersistReportInput {
   topCropName?: string;
   aptitudeScore?: number;
   harvestLabel?: string;
+  parcelShape?: ParcelShape;
+  irrigated?: boolean;
 }
 
 export async function persistReportOffline(input: PersistReportInput): Promise<void> {
@@ -71,6 +75,8 @@ export async function persistReportOffline(input: PersistReportInput): Promise<v
     topCropKey: input.topCropKey,
     topCropName: input.topCropName,
     aptitudeScore: input.aptitudeScore,
+    parcelShape: input.parcelShape,
+    irrigated: input.irrigated,
   };
 
   await Promise.all([

@@ -22,10 +22,16 @@ import { fetchSoilData, fetchClimateData, calculateSuitabilityScore } from '@ser
 import { saveLastReport } from '@services/lastReportStorage';
 import { CALENDAR_CATEGORIES_MALI } from '@/data/calendarGuideMali';
 
+import type { ParcelShape } from '@models/ParcelShape';
+
 export type DiagnosticConfigParams = {
   lat: number;
   lng: number;
   locationName?: string;
+  /** Surface calculée à partir des bornes du plan */
+  surfaceHa?: number;
+  /** Champ tracé sur la carte */
+  parcelShape?: ParcelShape;
 };
 
 type SurfaceId = 'petit' | 'moyen' | 'grand' | 'autre';
@@ -55,8 +61,13 @@ export const DiagnosticConfigScreen: React.FC = () => {
   const { lat, lng, locationName } = params ?? { lat: 12.6392, lng: -8.0029 };
 
   const [selectedCrops, setSelectedCrops] = useState<string[]>([]);
-  const [surfacePreset, setSurfacePreset] = useState<'petit' | 'moyen' | 'grand' | 'autre' | null>(null);
-  const [surfaceCustom, setSurfaceCustom] = useState('');
+  // Parcelle tracée avec les bornes du plan : sa surface est déjà connue
+  const [surfacePreset, setSurfacePreset] = useState<'petit' | 'moyen' | 'grand' | 'autre' | null>(
+    params?.surfaceHa ? 'autre' : null
+  );
+  const [surfaceCustom, setSurfaceCustom] = useState(
+    params?.surfaceHa ? String(params.surfaceHa).replace('.', ',') : ''
+  );
   const [withIrrigation, setWithIrrigation] = useState(false);
   const [propositionLoading, setPropositionLoading] = useState(false);
   const [query, setQuery] = useState('');
@@ -168,8 +179,9 @@ export const DiagnosticConfigScreen: React.FC = () => {
       lat,
       lng,
       locationName,
+      parcelShape: params?.parcelShape,
     });
-  }, [selectedCrops, getSurfaceHa, lat, lng, locationName, navigation, withIrrigation]);
+  }, [selectedCrops, getSurfaceHa, lat, lng, locationName, navigation, withIrrigation, params?.parcelShape]);
 
   const categories = useMemo(() => {
     const q = normalizeSearch(query);

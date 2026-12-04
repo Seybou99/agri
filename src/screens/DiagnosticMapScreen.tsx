@@ -25,9 +25,14 @@ import { geocodePlace } from '@services/geocoding';
 import { communeLandmarks, searchLocalities, type Locality } from '@services/geocoding/localities';
 import { LEAFLET_CSS, LEAFLET_JS } from '@services/map/leafletSource';
 import { xyToLatLng, type UtmZone } from '@utils/utmToLatLng';
+import type { ParcelShape } from '@models/ParcelShape';
+import { parcelFromCorners, parseCoordinate, splitPastedPair, toHectares } from '@utils/parcelGeometry';
 import { triggerHaptic } from '@utils/haptics';
 
 type CoordMode = 'gps' | 'xy';
+
+/** Le Mali tient dans ce rectangle : sert à repérer une mauvaise zone UTM */
+const inMali = (lat: number, lng: number) => lat > 10 && lat < 25.5 && lng > -12.5 && lng < 4.5;
 
 const MALI_LAT = 12.6392;
 const MALI_LNG = -8.0029;
@@ -58,11 +63,31 @@ const buildMapHtml = (lat: number, lng: number, zoom: number) => `
   <div id="map"></div>
   <script>
     var post = function (data) { window.ReactNativeWebView.postMessage(JSON.stringify(data)); };
-    var map = L.map('map', { zoomControl: false, preferCanvas: true }).setView([${lat},${lng}],${zoom});
-    var tiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+    var map = L.map('map', { zoomControl: false, preferCanvas: true, attributionControl: false }).setView([${lat},${lng}],${zoom});
+    // Sources affichées en bas à gauche (les boutons de zoom sont à droite)
+    L.control.attribution({ position: 'bottomleft', prefix: false }).addTo(map);
     var online = null;
-    tiles.on('tileerror', function () { if (online !== false) { online = false; post({ type: 'tiles', online: false }); } });
-    tiles.on('tileload', function () { if (online !== true) { online = true; post({ type: 'tiles', online: true }); } });
+    function watch(layer) {
+      layer.on('tileerror', function () { if (online !== false) { online = false; post({ type: 'tiles', online: false }); } });
+      layer.on('tileload', function () { if (online !== true) { online = true; post({ type: 'tiles', online: true }); } });
+      return layer;
+    }
+    var bases = {
+      plan: watch(L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19, attribution: '© OpenStreetMap'
+      })),
+      // Photos satellite Esri : nettes en ville, plus floues dans certaines zones rurales, parfois anciennes
+      satellite: watch(L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 19, maxNativeZoom: 18, attribution: 'Images © Esri, Maxar, Earthstar Geographics'
+      }))
+    };
+    var base = bases.plan.addTo(map);
+    window.setBase = function (kind) {
+      if (!bases[kind] || bases[kind] === base) return;
+      map.removeLayer(base);
+      base = bases[kind].addTo(map);
+      base.bringToBack();
+    };
 
     // Repères : les communes du Mali (points, et leur nom quand on zoome)
     var landmarks = ${JSON.stringify(communeLandmarks())};
@@ -84,6 +109,7 @@ const buildMapHtml = (lat: number, lng: number, zoom: number) => `
       }
     }
     map.on('moveend', drawLabels);
+    drawLabels();
 
     var pinIcon = L.divIcon({ className: '', html: '<div class="pin"></div>', iconSize: [24, 24], iconAnchor: [12, 30] });
     var marker = null;
@@ -92,7 +118,27 @@ const buildMapHtml = (lat: number, lng: number, zoom: number) => `
       marker = L.marker([lat, lng], { icon: pinIcon, interactive: false }).addTo(map);
       post({ type: 'marker', lat: lat, lng: lng });
     }
-    map.on('click', function(e) { setMarker(e.latlng.lat, e.latlng.lng); });
+    // Contour de la parcelle tracé à partir des bornes du plan
+    var parcelLayer = null;
+    window.showParcel = function (corners, lat, lng) {
+      if (parcelLayer) map.removeLayer(parcelLayer);
+      parcelLayer = L.polygon(corners, {
+        color: '${colors.primary}', weight: 3, fillColor: '${colors.accent}', fillOpacity: 0.35, interactive: false
+      }).addTo(map);
+      map.fitBounds(parcelLayer.getBounds(), { padding: [48, 48], maxZoom: 18 });
+      setMarker(lat, lng);
+    };
+    window.clearParcel = function () {
+      if (parcelLayer) { map.removeLayer(parcelLayer); parcelLayer = null; }
+    };
+    map.on('click', function(e) {
+      // Toucher hors du champ tracé : le contour ne correspond plus au repère
+      if (parcelLayer && !parcelLayer.getBounds().contains(e.latlng)) {
+        window.clearParcel();
+        post({ type: 'parcelCleared' });
+      }
+      setMarker(e.latlng.lat, e.latlng.lng);
+    });
     window.goToLocation = function(lat, lng) { map.setView([lat,lng],13); setMarker(lat,lng); };
   </script>
 </body>
@@ -125,8 +171,10 @@ export const DiagnosticMapScreen: React.FC = () => {
   const [lngInput, setLngInput] = useState('');
 
   // X/Y UTM
-  const [xInput, setXInput]     = useState('');
-  const [yInput, setYInput]     = useState('');
+  // Bornes du plan (A1, A2…) : une seule = un point, trois ou plus = le contour du champ
+  const [bornes, setBornes]     = useState<{ x: string; y: string }[]>([{ x: '', y: '' }]);
+  /** Parcelle tracée à partir des bornes */
+  const [parcel, setParcel]     = useState<(ParcelShape & { count: number }) | null>(null);
   const [utmZone, setUtmZone]   = useState<UtmZone>(29);
 
   const insets    = useSafeAreaInsets();
@@ -142,9 +190,23 @@ export const DiagnosticMapScreen: React.FC = () => {
     webViewRef.current?.injectJavaScript(`window.goToLocation(${lat},${lng}); true;`);
   }, []);
 
+  const [satellite, setSatellite] = useState(false);
+  const toggleSatellite = useCallback(() => {
+    triggerHaptic();
+    setSatellite((on) => {
+      webViewRef.current?.injectJavaScript(`window.setBase('${on ? 'plan' : 'satellite'}'); true;`);
+      return !on;
+    });
+  }, []);
+
   const zoom = useCallback((direction: 'in' | 'out') => {
     triggerHaptic();
     webViewRef.current?.injectJavaScript(`map.${direction === 'in' ? 'zoomIn' : 'zoomOut'}(); true;`);
+  }, []);
+
+  const clearParcel = useCallback(() => {
+    setParcel(null);
+    webViewRef.current?.injectJavaScript('window.clearParcel(); true;');
   }, []);
 
   const onMapMessage = useCallback((e: { nativeEvent: { data: string } }) => {
@@ -152,6 +214,10 @@ export const DiagnosticMapScreen: React.FC = () => {
       const msg = JSON.parse(e.nativeEvent.data);
       if (msg.type === 'tiles') {
         setTilesOffline(!msg.online);
+        return;
+      }
+      if (msg.type === 'parcelCleared') {
+        setParcel(null);
         return;
       }
       const { lat, lng } = msg;
@@ -177,6 +243,7 @@ export const DiagnosticMapScreen: React.FC = () => {
       }
       const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
       const { latitude, longitude } = loc.coords;
+      clearParcel();
       setPlaceName(undefined);
       anchor.current = null;
       setMarker({ lat: latitude, lng: longitude });
@@ -186,7 +253,7 @@ export const DiagnosticMapScreen: React.FC = () => {
     } finally {
       setLoadingPos(false);
     }
-  }, [moveMapTo]);
+  }, [moveMapTo, clearParcel]);
 
   const searchPlace = useCallback(async () => {
     const q = searchQuery.trim();
@@ -218,6 +285,7 @@ export const DiagnosticMapScreen: React.FC = () => {
     (place: Locality) => {
       Keyboard.dismiss();
       triggerHaptic();
+      clearParcel();
       setSearchQuery('');
       const label = place.isCommune ? place.name : `${place.name}, ${place.commune}`;
       setPlaceName(label);
@@ -260,7 +328,7 @@ export const DiagnosticMapScreen: React.FC = () => {
         );
       }
     },
-    [moveMapTo]
+    [moveMapTo, clearParcel]
   );
 
   const applyGps = useCallback(() => {
@@ -270,25 +338,95 @@ export const DiagnosticMapScreen: React.FC = () => {
       Alert.alert('Invalide', 'Entrez une latitude et longitude valides (ex. 12.64 et -8.00).');
       return;
     }
+    clearParcel();
     setMarker({ lat, lng });
     moveMapTo(lat, lng);
-  }, [latInput, lngInput, moveMapTo]);
+  }, [latInput, lngInput, moveMapTo, clearParcel]);
+
+  const updateBorne = useCallback((index: number, field: 'x' | 'y', text: string) => {
+    // « 0683849 1402776 » collé dans une case : X et Y sont séparés
+    const pair = splitPastedPair(text);
+    setBornes((list) =>
+      list.map((b, i) => (i !== index ? b : pair ?? { ...b, [field]: text }))
+    );
+  }, []);
+
+  const addBorne = useCallback(() => {
+    triggerHaptic();
+    setBornes((list) => [...list, { x: '', y: '' }]);
+  }, []);
+
+  const removeBorne = useCallback((index: number) => {
+    triggerHaptic();
+    setBornes((list) => list.filter((_, i) => i !== index));
+  }, []);
 
   const applyXy = useCallback(() => {
-    const x = parseFloat(xInput.replace(/\s/g, '').replace(',', '.'));
-    const y = parseFloat(yInput.replace(/\s/g, '').replace(',', '.'));
-    if (Number.isNaN(x) || Number.isNaN(y)) {
-      Alert.alert('Invalide', 'Entrez X et Y (ex. 683849 et 1402776).');
+    const filled = bornes.filter((b) => b.x.trim() || b.y.trim());
+    const points = filled.map((b) => ({ x: parseCoordinate(b.x), y: parseCoordinate(b.y) }));
+    if (!points.length || points.some((p) => !Number.isFinite(p.x) || !Number.isFinite(p.y))) {
+      Alert.alert('Invalide', 'Entrez X et Y pour chaque borne (ex. 683849 et 1402776).');
       return;
     }
-    const result = xyToLatLng(x, y, utmZone);
-    if (result) {
-      setMarker({ lat: result.lat, lng: result.lng });
-      moveMapTo(result.lat, result.lng);
-    } else {
-      Alert.alert('Conversion impossible', 'Vérifiez X, Y et la zone UTM.');
+    if (points.length === 2) {
+      Alert.alert('Une borne de plus', 'Avec 2 bornes, le champ ne peut pas être tracé. Ajoutez au moins une 3e borne, ou n’en gardez qu’une.');
+      return;
     }
-  }, [xInput, yInput, utmZone, moveMapTo]);
+    const outOfMali = (p: { lat: number; lng: number }) => !inMali(p.lat, p.lng);
+    const wrongZone = () =>
+      Alert.alert(
+        'Hors du Mali',
+        `Ces coordonnées tombent hors du Mali. Vérifiez X, Y et la zone : essayez la zone ${utmZone === 29 ? '30N' : '29N'}.`
+      );
+
+    if (points.length === 1) {
+      const result = xyToLatLng(points[0].x, points[0].y, utmZone);
+      if (!result) {
+        Alert.alert('Conversion impossible', 'Vérifiez X, Y et la zone UTM.');
+        return;
+      }
+      if (outOfMali(result)) return wrongZone();
+      clearParcel();
+      setMarker(result);
+      moveMapTo(result.lat, result.lng);
+      return;
+    }
+
+    const shape = parcelFromCorners(points);
+    if (!shape) {
+      Alert.alert('Contour impossible', 'Les bornes sont alignées ou au même endroit. Vérifiez X et Y.');
+      return;
+    }
+    const corners = shape.corners.map((c) => xyToLatLng(c.x, c.y, utmZone));
+    const centre = xyToLatLng(shape.centre.x, shape.centre.y, utmZone);
+    if (!centre || corners.some((c) => !c)) {
+      Alert.alert('Conversion impossible', 'Vérifiez X, Y et la zone UTM.');
+      return;
+    }
+    if (outOfMali(centre)) return wrongZone();
+
+    Keyboard.dismiss();
+    triggerHaptic();
+    const latLngs = corners.map((c) => [c!.lat, c!.lng]);
+    webViewRef.current?.injectJavaScript(
+      `window.showParcel(${JSON.stringify(latLngs)}, ${centre.lat}, ${centre.lng}); true;`
+    );
+    anchor.current = null;
+    setMarker(centre);
+    setParcel({
+      areaHa: toHectares(shape.areaM2),
+      count: points.length,
+      corners: corners.map((c) => ({ lat: c!.lat, lng: c!.lng })),
+      plan: shape.corners,
+      utmZone,
+    });
+    if (shape.reordered) {
+      Alert.alert(
+        'Bornes remises dans l’ordre',
+        'Le contour se croisait : les bornes ont été rangées autour du champ. Vérifiez sur la carte que la forme correspond au plan.'
+      );
+    }
+  }, [bornes, utmZone, moveMapTo, clearParcel]);
 
   const goToConfig = useCallback(() => {
     if (!marker) {
@@ -300,8 +438,12 @@ export const DiagnosticMapScreen: React.FC = () => {
       lat: marker.lat,
       lng: marker.lng,
       locationName: placeName,
+      surfaceHa: parcel?.areaHa,
+      parcelShape: parcel
+        ? { corners: parcel.corners, plan: parcel.plan, utmZone: parcel.utmZone, areaHa: parcel.areaHa }
+        : undefined,
     });
-  }, [marker, placeName, getRootStack]);
+  }, [marker, placeName, parcel, getRootStack]);
 
   // Dans l'onglet, la barre flottante recouvre le bas de l'écran
   const tabSpace = useTabBarSpace();
@@ -342,6 +484,17 @@ export const DiagnosticMapScreen: React.FC = () => {
           </View>
         </View>
 
+        <PressableScale
+          style={styles.baseBtn}
+          onPress={toggleSatellite}
+          disabled={!mapReady}
+          accessibilityRole="switch"
+          accessibilityState={{ checked: satellite }}
+          accessibilityLabel="Vue satellite"
+        >
+          <Text style={styles.baseBtnText}>{satellite ? 'Plan' : 'Satellite'}</Text>
+        </PressableScale>
+
         <View style={styles.zoomControls}>
           <PressableScale style={styles.zoomBtn} onPress={() => zoom('in')} disabled={!mapReady} accessibilityLabel="Zoomer">
             <Icon name="plus" strokeWidth={2.5} />
@@ -371,9 +524,11 @@ export const DiagnosticMapScreen: React.FC = () => {
         >
           <Text style={styles.title}>Où est votre champ ?</Text>
           <Text style={styles.help}>
-            {marker
-              ? `Repère posé : ${placeName ?? `${marker.lat.toFixed(4)}, ${marker.lng.toFixed(4)}`}`
-              : 'Touchez la carte pour poser le repère.'}
+            {parcel
+              ? `Champ de ${String(parcel.areaHa).replace('.', ',')} ha tracé avec ${parcel.count} bornes · repère au centre`
+              : marker
+                ? `Repère posé : ${placeName ?? `${marker.lat.toFixed(4)}, ${marker.lng.toFixed(4)}`}`
+                : 'Touchez la carte pour poser le repère.'}
           </Text>
 
           <View style={styles.row}>
@@ -449,33 +604,83 @@ export const DiagnosticMapScreen: React.FC = () => {
                   onChange={(z) => setUtmZone(z === '29' ? 29 : 30)}
                 />
               )}
-              <View style={styles.row}>
-                <TextInput
-                  style={styles.input}
-                  value={coordMode === 'gps' ? latInput : xInput}
-                  onChangeText={coordMode === 'gps' ? setLatInput : setXInput}
-                  placeholder={coordMode === 'gps' ? 'Latitude (12.6392)' : 'X (Est)'}
-                  placeholderTextColor={colors.gray[600]}
-                  keyboardType="numbers-and-punctuation"
-                />
-                <TextInput
-                  style={styles.input}
-                  value={coordMode === 'gps' ? lngInput : yInput}
-                  onChangeText={coordMode === 'gps' ? setLngInput : setYInput}
-                  placeholder={coordMode === 'gps' ? 'Longitude (-8.00)' : 'Y (Nord)'}
-                  placeholderTextColor={colors.gray[600]}
-                  keyboardType="numbers-and-punctuation"
-                />
-              </View>
+              {coordMode === 'gps' ? (
+                <View style={styles.row}>
+                  <TextInput
+                    style={styles.input}
+                    value={latInput}
+                    onChangeText={setLatInput}
+                    placeholder="Latitude (12.6392)"
+                    placeholderTextColor={colors.gray[600]}
+                    keyboardType="numbers-and-punctuation"
+                  />
+                  <TextInput
+                    style={styles.input}
+                    value={lngInput}
+                    onChangeText={setLngInput}
+                    placeholder="Longitude (-8.00)"
+                    placeholderTextColor={colors.gray[600]}
+                    keyboardType="numbers-and-punctuation"
+                  />
+                </View>
+              ) : (
+                <>
+                  <Text style={styles.coordsHelp}>
+                    Recopiez les « Données GPS » du plan. Une borne place le repère ; trois bornes ou plus
+                    tracent le champ et calculent sa surface.
+                  </Text>
+                  {bornes.map((b, i) => (
+                    <View key={i} style={styles.row}>
+                      <Text style={styles.borneLabel}>A{i + 1}</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={b.x}
+                        onChangeText={(t) => updateBorne(i, 'x', t)}
+                        placeholder="X (Est)"
+                        placeholderTextColor={colors.gray[600]}
+                        keyboardType="numbers-and-punctuation"
+                        accessibilityLabel={`Borne A${i + 1}, X`}
+                      />
+                      <TextInput
+                        style={styles.input}
+                        value={b.y}
+                        onChangeText={(t) => updateBorne(i, 'y', t)}
+                        placeholder="Y (Nord)"
+                        placeholderTextColor={colors.gray[600]}
+                        keyboardType="numbers-and-punctuation"
+                        accessibilityLabel={`Borne A${i + 1}, Y`}
+                      />
+                      {bornes.length > 1 && (
+                        <PressableScale
+                          style={styles.removeBorne}
+                          onPress={() => removeBorne(i)}
+                          accessibilityLabel={`Retirer la borne A${i + 1}`}
+                        >
+                          <Icon name="close" size={18} color={colors.text.secondary} />
+                        </PressableScale>
+                      )}
+                    </View>
+                  ))}
+                  {bornes.length < 20 && (
+                    <PressableScale style={styles.link} onPress={addBorne}>
+                      <Text style={styles.linkText}>Ajouter une borne</Text>
+                    </PressableScale>
+                  )}
+                </>
+              )}
               <Button
-                title="Placer sur la carte"
+                title={coordMode === 'xy' && bornes.filter((b) => b.x.trim()).length >= 3 ? 'Tracer le champ' : 'Placer sur la carte'}
                 variant="outline"
                 onPress={() => {
                   setPlaceName(undefined);
                   if (coordMode === 'gps') applyGps();
                   else applyXy();
                 }}
-                disabled={coordMode === 'gps' ? !latInput.trim() || !lngInput.trim() : !xInput.trim() || !yInput.trim()}
+                disabled={
+                  coordMode === 'gps'
+                    ? !latInput.trim() || !lngInput.trim()
+                    : !bornes.some((b) => b.x.trim() && b.y.trim())
+                }
                 fullWidth
               />
             </View>
@@ -489,6 +694,24 @@ export const DiagnosticMapScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
+  baseBtn: {
+    position: 'absolute',
+    right: spacing.md,
+    bottom: spacing.lg + 97 + spacing.sm,
+    minWidth: 48,
+    height: 40,
+    paddingHorizontal: spacing.md,
+    borderRadius: 20,
+    backgroundColor: colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 4,
+  },
+  baseBtnText: { fontSize: 15, fontWeight: '600', color: colors.primary },
   zoomControls: {
     position: 'absolute',
     right: spacing.md,
@@ -588,6 +811,9 @@ const styles = StyleSheet.create({
   link: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   linkText: { fontSize: 15, color: colors.text.secondary, textDecorationLine: 'underline' },
   coords: { gap: spacing.sm, paddingBottom: spacing.sm },
+  coordsHelp: { fontSize: 14, lineHeight: 19, color: colors.text.secondary },
+  borneLabel: { width: 26, fontSize: 15, fontWeight: '600', color: colors.text.secondary },
+  removeBorne: { width: 36, height: 44, alignItems: 'center', justifyContent: 'center' },
   input: {
     flex: 1,
     minHeight: 52,

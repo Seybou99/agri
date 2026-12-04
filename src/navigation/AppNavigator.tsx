@@ -4,6 +4,7 @@ import { createNativeStackNavigator, NativeStackNavigationProp } from '@react-na
 import { TabNavigator } from './TabNavigator';
 import { FieldReportScreen } from '@screens/FieldReportScreen';
 import { DiagnosticMapScreen } from '@screens/DiagnosticMapScreen';
+import type { ParcelShape } from '@models/ParcelShape';
 import { DiagnosticConfigScreen } from '@screens/DiagnosticConfigScreen';
 import { ProductDetailScreen } from '@screens/ProductDetailScreen';
 import { CartScreen } from '@screens/CartScreen';
@@ -36,7 +37,7 @@ export type MainTabsParams =
 export type RootStackParamList = {
   MainTabs: MainTabsParams;
   DiagnosticMap: undefined;
-  DiagnosticConfig: { lat: number; lng: number; locationName?: string };
+  DiagnosticConfig: { lat: number; lng: number; locationName?: string; surfaceHa?: number; parcelShape?: ParcelShape };
   FieldReport: {
     parcelId?: string;
     crop?: string;
@@ -46,6 +47,7 @@ export type RootStackParamList = {
     lng?: number;
     locationName?: string;
     irrigated?: boolean;
+    parcelShape?: ParcelShape;
   };
   ProductDetail: { productId: string };
   Cart: undefined;

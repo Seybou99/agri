@@ -17,6 +17,7 @@ import {
 } from '../_data/cultures';
 import { handlePlantDiseaseIdentify } from '../_lib/plantDiseaseIdentify';
 import { handleAcademyOrder, handleMarketplaceOrder } from '../_lib/orders';
+import { handleNdviImage, handleNdviSeries } from '../_lib/ndvi';
 
 function simpleScore(
   solType: string | undefined,
@@ -129,6 +130,18 @@ export default async function handler(
   // POST /api/v1/academy-orders — achat ou ajout d'un guide (un seul niveau : Vercel ne capte qu'un segment)
   if (segment === 'academy-orders' && segment2 === undefined && req.method === 'POST') {
     await handleAcademyOrder(req, res);
+    return;
+  }
+
+  // GET /api/v1/ndvi?poly=… — verdure du champ tracé (Sentinel-2, Copernicus)
+  if (segment === 'ndvi' && segment2 === undefined && req.method === 'GET') {
+    await handleNdviSeries(req, res);
+    return;
+  }
+
+  // GET /api/v1/ndvi-image?poly=…&date=… — image colorée du champ
+  if (segment === 'ndvi-image' && segment2 === undefined && req.method === 'GET') {
+    await handleNdviImage(req, res);
     return;
   }
 
