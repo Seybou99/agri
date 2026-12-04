@@ -49,23 +49,11 @@ const bm: Translations = {
   settings: {
     ...fr.settings,
     title: 'A labɛnni',
-    sectionAccount: 'N ka compte',
-    editProfile: 'Profil yɛlɛma',
-    changePassword: 'Gundo sɛbɛn yɛlɛma',
     language: 'Kan',
-    sectionNotifications: 'Kunnafoniw',
-    notifWeather: 'Lajɛ kunnafoni',
-    notifDiagnostic: 'Diagnostik hakili',
-    notifMarket: 'Jakuma kunnafoni',
-    sectionApp: 'App',
-    offlineMode: 'Internet tɛ mode',
-    surfaceUnit: 'Jɔnjɔn kawiliba',
     clearCache: 'Cache bɔ',
-    clearCacheSub: 'Fɛn gɛlɛn halɛ',
     sectionAbout: 'Mɔgɔ dɔn',
     appVersion: 'App version',
     contactSupport: 'Dɛmɛ ɲini',
-    contactSupportSub: 'support@senegundo.com',
   },
 };
 

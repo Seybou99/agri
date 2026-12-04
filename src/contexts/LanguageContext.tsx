@@ -1,5 +1,5 @@
 /**
- * LanguageContext — fournit t() à toute l'app et synchronise avec useSettings.
+ * LanguageContext — fournit t() à toute l'app ; la langue choisie est gardée sur le téléphone.
  */
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -34,10 +34,6 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setLangState(newLang);
     try {
       await AsyncStorage.setItem(LANG_KEY, newLang);
-      // Synchroniser aussi les settings globaux
-      const settingsRaw = await AsyncStorage.getItem('@senegundo_settings');
-      const settings = settingsRaw ? JSON.parse(settingsRaw) : {};
-      await AsyncStorage.setItem('@senegundo_settings', JSON.stringify({ ...settings, lang: newLang }));
     } catch {}
   };
 

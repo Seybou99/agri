@@ -112,7 +112,7 @@ export const ParcelHistoryScreen: React.FC = () => {
                       {season.aptitudeScore != null && (
                         <Text style={styles.seasonScore}>{Math.round(season.aptitudeScore * 10)}%</Text>
                       )}
-                      {season.offlineAvailable && <Text style={styles.offlineBadge}>Hors ligne</Text>}
+                      {season.offlineAvailable && <Text style={styles.offlineBadge} accessibilityLabel="Rapport enregistré, consultable sans réseau">Enregistré</Text>}
                     </View>
                   </TouchableOpacity>
                 );

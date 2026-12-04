@@ -88,7 +88,13 @@ const RainBars: React.FC<{ data: RainData; today: string }> = ({ data, today }) 
   );
 };
 
-export const SowingCard: React.FC<{ lat: number; lng: number; irrigated?: boolean }> = ({ lat, lng, irrigated }) => {
+export const SowingCard: React.FC<{
+  lat: number;
+  lng: number;
+  irrigated?: boolean;
+  /** Accueil : verdict et chiffres, sans le graphique */
+  compact?: boolean;
+}> = ({ lat, lng, irrigated, compact }) => {
   const [data, setData] = useState<RainData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -143,7 +149,7 @@ export const SowingCard: React.FC<{ lat: number; lng: number; irrigated?: boolea
   const tone = TONE[advice.status];
 
   return (
-    <View style={styles.block}>
+    <View style={[styles.block, compact && styles.blockCompact]}>
       <View style={[styles.verdict, { backgroundColor: tone.bg }]}>
         <Text style={[styles.verdictTitle, { color: tone.fg }]}>{advice.title}</Text>
         <Text style={styles.message}>{advice.message}</Text>
@@ -151,7 +157,7 @@ export const SowingCard: React.FC<{ lat: number; lng: number; irrigated?: boolea
 
       {advice.status !== 'irrigated' && (
         <>
-          <RainBars data={data} today={today} />
+          {!compact && <RainBars data={data} today={today} />}
           <View style={styles.facts}>
             <Fact label="Meilleur cumul (3 j)" value={`${Math.round(advice.best3Mm)} mm`} />
             <Fact
@@ -170,8 +176,9 @@ export const SowingCard: React.FC<{ lat: number; lng: number; irrigated?: boolea
         </Text>
       )}
       <Text style={styles.source}>
-        Pluie estimée par modèle météo (Open-Meteo), pas mesurée au champ. Si vous avez un pluviomètre, fiez-vous à
-        lui. Règle : semer après au moins 20 mm en 1 à 3 jours.
+        {compact
+          ? 'Pluie estimée (Open-Meteo), pas mesurée au champ.'
+          : 'Pluie estimée par modèle météo (Open-Meteo), pas mesurée au champ. Si vous avez un pluviomètre, fiez-vous à lui. Règle : semer après au moins 20 mm en 1 à 3 jours.'}
       </Text>
     </View>
   );
@@ -186,6 +193,7 @@ const Fact: React.FC<{ label: string; value: string }> = ({ label, value }) => (
 
 const styles = StyleSheet.create({
   block: { paddingVertical: spacing.md, gap: spacing.sm },
+  blockCompact: { paddingVertical: 0 },
   center: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm },
   muted: { fontSize: 14, color: colors.text.secondary },
   verdict: { padding: spacing.md, borderRadius: radius.sm, gap: spacing.xs },

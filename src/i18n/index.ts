@@ -7,7 +7,7 @@ import snk from './snk';
 import tmh from './tmh';
 import son from './son';
 
-export type { LanguageCode, Translations, SurfaceUnit } from './types';
+export type { LanguageCode, Translations } from './types';
 
 export const TRANSLATIONS: Record<LanguageCode, Translations> = { fr, en, bm, ff, snk, tmh, son };
 

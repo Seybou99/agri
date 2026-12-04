@@ -49,23 +49,11 @@ const tmh: Translations = {
   settings: {
     ...fr.settings,
     title: 'Tanɣilt',
-    sectionAccount: 'Compte inu',
-    editProfile: 'Beddel aɣamaz',
-    changePassword: 'Beddel taɣult',
     language: 'Tutlayt',
-    sectionNotifications: 'Tizɣiwin',
-    notifWeather: 'Tizɣiwin n wakal',
-    notifDiagnostic: 'Tizɣiwin n diagnostic',
-    notifMarket: 'Tizɣiwin n tasuk',
-    sectionApp: 'App',
-    offlineMode: 'Awalen wâr internet',
-    surfaceUnit: 'Tamazirt aniw',
     clearCache: 'Sɣer cache',
-    clearCacheSub: 'Sers amadu',
     sectionAbout: 'Deg wayen',
     appVersion: 'Version n app',
     contactSupport: 'Ɣer tallalt',
-    contactSupportSub: 'support@senegundo.com',
   },
 };
 

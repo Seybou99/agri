@@ -49,23 +49,11 @@ const ff: Translations = {
   settings: {
     ...fr.settings,
     title: 'Faande',
-    sectionAccount: 'Compte am',
-    editProfile: 'Waylii pelle',
-    changePassword: 'Waylii ɓesngu guurki',
     language: 'Demngal',
-    sectionNotifications: 'Kunnafoni',
-    notifWeather: 'Habraru lajal',
-    notifDiagnostic: 'Habraru diagnostic',
-    notifMarket: 'Habraru luumo',
-    sectionApp: 'Newnde',
-    offlineMode: 'Alaa internet mode',
-    surfaceUnit: 'Minɗo ngesa',
     clearCache: 'Momtu cache',
-    clearCacheSub: 'Weltina ɓeydorde',
     sectionAbout: 'Ko e maa',
     appVersion: 'Version newnde',
     contactSupport: 'Naat wallitii',
-    contactSupportSub: 'support@senegundo.com',
   },
 };
 

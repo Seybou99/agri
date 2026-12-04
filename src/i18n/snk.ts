@@ -49,23 +49,11 @@ const snk: Translations = {
   settings: {
     ...fr.settings,
     title: 'Ɲɛtaa',
-    sectionAccount: 'N ka compte',
-    editProfile: 'Profil yɛlɛma',
-    changePassword: 'Gundo sɛbɛn yɛlɛma',
     language: 'Tuŋa',
-    sectionNotifications: 'Kunnafoniw',
-    notifWeather: 'Fɛɛrɛ kunnafoni',
-    notifDiagnostic: 'Diagnostik hakili',
-    notifMarket: 'Luuma kunnafoni',
-    sectionApp: 'App',
-    offlineMode: 'Internet tɛ mode',
-    surfaceUnit: 'Foro jɔnjɔn',
     clearCache: 'Cache bɔ',
-    clearCacheSub: 'Wɛrɛw halɛ',
     sectionAbout: 'Ko a kan',
     appVersion: 'App version',
     contactSupport: 'Dɛmɛ ɲini',
-    contactSupportSub: 'support@senegundo.com',
   },
 };
 

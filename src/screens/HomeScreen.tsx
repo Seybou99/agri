@@ -20,7 +20,7 @@ import type { RootStackParamList } from '@navigation/AppNavigator';
 import { useAuth } from '@hooks/useAuth';
 import { useLastReport } from '@hooks/useLastReport';
 import { triggerHaptic } from '@utils/haptics';
-import { LastReportCard, HomeWeatherPreview, ServiceGrid, FeaturedSlider } from '@components/home';
+import { LastReportCard, HomeWeatherPreview, HomeSowingCard, ServiceGrid, FeaturedSlider } from '@components/home';
 import { useTabBarSpace } from '@navigation/useTabBarSpace';
 
 export const HomeScreen: React.FC = () => {
@@ -58,6 +58,13 @@ export const HomeScreen: React.FC = () => {
       locationName: report.locationName,
     });
   };
+
+  // Pluie pour semer : le champ du dernier rapport, sinon la position du profil
+  const sowingPlace = report
+    ? { lat: report.lat, lng: report.lng, name: report.locationName }
+    : userProfile?.location
+      ? { lat: userProfile.location.lat, lng: userProfile.location.lng }
+      : null;
 
   const displayName = userProfile?.displayName?.split(' ')[0] || 'Agriculteur';
 
@@ -113,6 +120,8 @@ export const HomeScreen: React.FC = () => {
         <View style={styles.section}>
           <FeaturedSlider />
         </View>
+
+        <HomeSowingCard place={sowingPlace} onPress={handleOpenLastReport} />
       </ScrollView>
     </SafeAreaView>
   );

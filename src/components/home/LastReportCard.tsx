@@ -76,7 +76,9 @@ export const LastReportCard: React.FC<LastReportCardProps> = ({
           <View style={styles.badgeRow}>
             <Text style={styles.badge}>DERNIER RAPPORT</Text>
             {report.offlineAvailable && (
-              <Text style={styles.offlinePill}>Hors ligne</Text>
+              <Text style={styles.offlinePill} accessibilityLabel="Rapport enregistré, consultable sans réseau">
+                Enregistré
+              </Text>
             )}
           </View>
           <Text style={styles.headline}>

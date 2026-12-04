@@ -68,41 +68,18 @@ export interface Translations {
   // ── Paramètres ──────────────────────────────────────────────────────────────
   settings: {
     title: string;
-    // Compte
-    sectionAccount: string;
-    editProfile: string;
-    editProfileSub: string;
-    changePassword: string;
     language: string;
-    // Notifications
-    sectionNotifications: string;
-    notifWeather: string;
-    notifDiagnostic: string;
-    notifMarket: string;
-    // Application
-    sectionApp: string;
-    offlineMode: string;
-    surfaceUnit: string;
+    sectionData: string;
     clearCache: string;
     clearCacheSub: string;
     clearCacheConfirmTitle: string;
     clearCacheConfirmMsg: string;
     clearCacheSuccess: string;
-    clearCacheSuccessMsg: string;
     // À propos
     sectionAbout: string;
     appVersion: string;
     contactSupport: string;
-    contactSupportSub: string;
-    contactAlertTitle: string;
-    contactAlertMsg: string;
-    // Alertes modales
-    editProfileSoonTitle: string;
-    editProfileSoonMsg: string;
-    changePasswordSoonTitle: string;
-    changePasswordSoonMsg: string;
   };
 }
 
 export type LanguageCode = 'fr' | 'en' | 'bm' | 'ff' | 'snk' | 'tmh' | 'son';
-export type SurfaceUnit = 'ha' | 'acres';

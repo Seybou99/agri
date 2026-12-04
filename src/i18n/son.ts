@@ -58,23 +58,11 @@ const son: Translations = {
   settings: {
     ...fr.settings,
     title: 'Sohon',
-    sectionAccount: 'Compte inu',
-    editProfile: 'Hiiray boro beddeli',
-    changePassword: 'Mot de passe beddeli',
     language: 'Ciine',
-    sectionNotifications: 'Faabu-ze',
-    notifWeather: 'Hawganda faabu',
-    notifDiagnostic: 'Diagnostic faabu',
-    notifMarket: 'Haw faabu',
-    sectionApp: 'App',
-    offlineMode: 'Internet mana gonda windo',
-    surfaceUnit: 'Jeeci tilas',
     clearCache: 'Cache wey',
-    clearCacheSub: 'Kaaya han kaaru',
     sectionAbout: 'Wane boŋ ra',
     appVersion: 'App version',
     contactSupport: 'Tallafi boro gaabu',
-    contactSupportSub: 'support@senegundo.com',
   },
 };
 
