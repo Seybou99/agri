@@ -1,4 +1,4 @@
-import { lastYearAt, ndviLabel, polyParam, recentTrend, type NdviPoint } from '../ndviApi';
+import { lastYearAt, ndviLabel, polyParam, recentTrend, trendNotice, type NdviPoint } from '../ndviApi';
 
 const pt = (date: string, mean: number): NdviPoint => ({ date, mean, min: mean, max: mean, clear: 1 });
 
@@ -25,5 +25,15 @@ describe('ndviApi', () => {
   it('encode le champ de façon stable', () => {
     const shape = { corners: [{ lat: 12.683904, lng: -7.306961 }, { lat: 12.6822, lng: -7.30696 }, { lat: 12.68231, lng: -7.308 }], areaHa: 2 };
     expect(polyParam(shape)).toBe('12.68390,-7.30696;12.68220,-7.30696;12.68231,-7.30800');
+  });
+});
+
+describe('trendNotice', () => {
+  it('rassure en saison sèche et alerte pendant les cultures ou en irrigué', () => {
+    expect(trendNotice(-0.16, '2026-12-02')?.tone).toBe('info');
+    expect(trendNotice(-0.16, '2026-08-02')?.tone).toBe('alert');
+    expect(trendNotice(-0.16, '2026-12-02', true)?.tone).toBe('alert');
+    expect(trendNotice(-0.05, '2026-08-02')).toBeNull();
+    expect(trendNotice(null, '2026-08-02')).toBeNull();
   });
 });

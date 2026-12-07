@@ -595,7 +595,7 @@ export const FieldReportScreen: React.FC = () => {
             <Text style={styles.sectionTitle}>Suivi satellite</Text>
             <View style={styles.card}>
               {parcelShape ? (
-                <NdviCard shape={parcelShape} />
+                <NdviCard shape={parcelShape} irrigated={irrigated} />
               ) : (
                 <Text style={styles.ndviHint}>
                   Tracez votre champ avec les bornes du plan (carte → coordonnées X/Y) pour suivre sa verdure par

@@ -93,6 +93,35 @@ export function recentTrend(points: NdviPoint[]): number | null {
   return (recent - before) / before;
 }
 
+/** Saison sèche au Mali (octobre à mai) : après la récolte, la verdure baisse naturellement */
+const isDrySeason = (date: string) => {
+  const month = Number(date.slice(5, 7));
+  return month >= 10 || month <= 5;
+};
+
+/**
+ * Message quand la verdure baisse de 15 % ou plus.
+ * « info » en saison sèche sans irrigation (baisse normale), « alert » sinon.
+ */
+export function trendNotice(
+  trend: number | null,
+  date: string,
+  irrigated = false
+): { tone: 'alert' | 'info'; text: string } | null {
+  if (trend == null || trend > -0.15) return null;
+  const drop = Math.round(-trend * 100);
+  if (isDrySeason(date) && !irrigated) {
+    return {
+      tone: 'info',
+      text: `La verdure baisse de ${drop} %. C’est normal après la récolte, en saison sèche.`,
+    };
+  }
+  return {
+    tone: 'alert',
+    text: `La verdure baisse de ${drop} % sur les derniers passages. Allez voir le champ : manque d’eau, ravageurs ou récolte en cours ?`,
+  };
+}
+
 /** Valeur de l'an dernier à la même époque (passage le plus proche, à ±10 jours) */
 export function lastYearAt(points: NdviPoint[], date: string): number | null {
   const target = new Date(date).getTime() - 365 * 86400_000;

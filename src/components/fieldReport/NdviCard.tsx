@@ -3,7 +3,7 @@
  * courbe de la saison comparée à l'an dernier (Sentinel-2, Copernicus).
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Image, LayoutChangeEvent, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
 import { colors, radius, spacing } from '@theme';
 import { Button } from '@components/common';
@@ -15,9 +15,11 @@ import {
   ndviLabel,
   polyParam,
   recentTrend,
+  trendNotice,
   type NdviPoint,
   type NdviReport,
 } from '@services/satellite/ndviApi';
+import { FieldPhoto } from './FieldPhoto';
 
 const MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 const dayLabel = (iso: string) => {
@@ -105,7 +107,8 @@ const NdviChart: React.FC<{ current: NdviPoint[]; lastYear: NdviPoint[]; from: s
 
 /* ---------- Carte ---------- */
 
-export const NdviCard: React.FC<{ shape: ParcelShape }> = ({ shape }) => {
+export const NdviCard: React.FC<{ shape: ParcelShape; irrigated?: boolean }> = ({ shape, irrigated }) => {
+  const [mode, setMode] = useState<'green' | 'photo'>('green');
   const [report, setReport] = useState<NdviReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -171,11 +174,41 @@ export const NdviCard: React.FC<{ shape: ParcelShape }> = ({ shape }) => {
   }
 
   const state = ndviLabel(last.mean);
+  const notice = trendNotice(trend, last.date, irrigated);
   const ageDays = Math.round((Date.now() - new Date(last.date).getTime()) / 86400_000);
 
   return (
     <View style={styles.block}>
-      {report.image && (
+      <View style={styles.switch} accessibilityRole="tablist">
+        {(
+          [
+            ['green', 'Verdure'],
+            ['photo', 'Photo'],
+          ] as const
+        ).map(([key, label]) => (
+          <Pressable
+            key={key}
+            style={[styles.switchItem, mode === key && styles.switchItemOn]}
+            onPress={() => setMode(key)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: mode === key }}
+          >
+            <Text style={[styles.switchText, mode === key && styles.switchTextOn]}>{label}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {mode === 'photo' && (
+        <>
+          <FieldPhoto shape={shapeRef.current} />
+          <Text style={styles.source}>
+            Photo prise d’en haut, date inconnue : elle montre le terrain, pas les cultures d’aujourd’hui. Images ©
+            Esri, Maxar, Earthstar Geographics.
+          </Text>
+        </>
+      )}
+
+      {mode === 'green' && report.image && (
         <View style={styles.imageWrap}>
           <Image
             source={{ uri: `data:image/png;base64,${report.image.png}` }}
@@ -185,15 +218,17 @@ export const NdviCard: React.FC<{ shape: ParcelShape }> = ({ shape }) => {
           />
         </View>
       )}
-      <View style={styles.legend}>
-        <Text style={styles.legendText}>Sol nu</Text>
-        <View style={styles.legendBar}>
-          {LEGEND.map((c) => (
-            <View key={c} style={[styles.legendStep, { backgroundColor: c }]} />
-          ))}
+      {mode === 'green' && (
+        <View style={styles.legend}>
+          <Text style={styles.legendText}>Sol nu</Text>
+          <View style={styles.legendBar}>
+            {LEGEND.map((c) => (
+              <View key={c} style={[styles.legendStep, { backgroundColor: c }]} />
+            ))}
+          </View>
+          <Text style={styles.legendText}>Dense</Text>
         </View>
-        <Text style={styles.legendText}>Dense</Text>
-      </View>
+      )}
 
       <View style={styles.stateRow}>
         <View style={{ flex: 1 }}>
@@ -206,12 +241,7 @@ export const NdviCard: React.FC<{ shape: ParcelShape }> = ({ shape }) => {
         <Text style={styles.stateValue}>{fr2(last.mean)}</Text>
       </View>
 
-      {trend != null && trend <= -0.15 && (
-        <Text style={styles.alert}>
-          La verdure baisse de {Math.round(-trend * 100)} % sur les derniers passages. Allez voir le champ : manque
-          d&apos;eau, ravageurs ou récolte en cours ?
-        </Text>
-      )}
+      {notice && <Text style={notice.tone === 'alert' ? styles.alert : styles.muted}>{notice.text}</Text>}
       {before != null && (
         <Text style={styles.muted}>
           L&apos;an dernier à la même époque : {fr2(before)} ({ndviLabel(before).label.toLowerCase()}).
@@ -246,6 +276,11 @@ const styles = StyleSheet.create({
     padding: spacing.sm,
   },
   image: { flex: 1 },
+  switch: { flexDirection: 'row', padding: 3, borderRadius: radius.sm, backgroundColor: colors.gray[100] },
+  switchItem: { flex: 1, minHeight: 36, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm - 3 },
+  switchItemOn: { backgroundColor: colors.white },
+  switchText: { fontSize: 14, color: colors.text.secondary },
+  switchTextOn: { color: colors.text.primary, fontWeight: '600' },
   legend: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   legendBar: { flex: 1, flexDirection: 'row', height: 8, borderRadius: 4, overflow: 'hidden' },
   legendStep: { flex: 1 },
