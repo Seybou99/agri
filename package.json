@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "main": "index.ts",
   "scripts": {
+    "ios:device": "sh scripts/ios-device.sh",
     "start": "expo start",
     "start:client": "APP_VARIANT=acheteur expo start",
     "start:agriculteur": "APP_VARIANT=agriculteur expo start",

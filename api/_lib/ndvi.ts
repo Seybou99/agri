@@ -22,6 +22,8 @@ const MAX_AREA_HA = 500;
 /** Au-delà, on abandonne : la fonction Vercel s'arrête à 30 s */
 const UPSTREAM_TIMEOUT_MS = 20_000;
 const MAX_CORNERS = 30;
+/** Grand côté de l'image colorée, en points (≈ 1 unité de calcul Copernicus par image) */
+const IMAGE_MAX_SIDE = 720;
 /** Part minimale de pixels sans nuage pour garder un passage */
 const MIN_CLEAR_SHARE = 0.6;
 
@@ -216,8 +218,9 @@ async function ndviImage(field: Field, date: Date): Promise<string> {
   const ys = field.ring.map((p) => p[1]);
   const spanX = Math.max(...xs) - Math.min(...xs);
   const spanY = Math.max(...ys) - Math.min(...ys);
-  // Environ 8 points d'image par pixel satellite de 10 m, au plus 512
-  const scale = Math.min(512 / Math.max(spanX, spanY), 0.8);
+  // Image au moins aussi grande que l'écran du téléphone : une petite image agrandie par l'app devient floue.
+  // Avec NEAREST, chaque pixel satellite de 10 m reste un carré net.
+  const scale = IMAGE_MAX_SIDE / Math.max(spanX, spanY);
   const width = Math.max(32, Math.round(spanX * scale));
   const height = Math.max(32, Math.round(spanY * scale));
 
