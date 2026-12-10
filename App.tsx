@@ -12,6 +12,7 @@ import { CartProvider } from '@contexts/CartContext';
 import { MarketplaceProvider } from '@contexts/MarketplaceContext';
 import { AcademyProvider } from '@contexts/AcademyContext';
 import { AuthProvider } from '@contexts/AuthContext';
+import { ParcelSync } from '@/components/ParcelSync';
 import { LanguageProvider } from '@contexts/LanguageContext';
 import { LaunchAnimation } from '@components/common/LaunchAnimation';
 
@@ -30,6 +31,7 @@ export default function App() {
     <SafeAreaProvider>
       <LanguageProvider>
         <AuthProvider>
+          <ParcelSync />
           <MarketplaceProvider>
             <AcademyProvider>
               <CartProvider>

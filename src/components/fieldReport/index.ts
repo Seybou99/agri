@@ -10,4 +10,6 @@ export { CalendarGuideSection } from './CalendarGuideSection';
 export { ParcelShapeSketch } from './ParcelShapeCard';
 export { NdviCard } from './NdviCard';
 export { SowingCard } from './SowingCard';
+export { ParcelPhotos } from './ParcelPhotos';
+export { CloudParcelCard } from './CloudParcelCard';
 

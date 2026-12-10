@@ -12,6 +12,7 @@
  * Quota gratuit : 10 000 unités de calcul par mois ; les réponses sont mises en cache 12 h.
  */
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { HttpError, getAdmin, requireUser } from './firebaseAdmin';
 import { fromLatLon } from 'utm';
 
 const TOKEN_URL = 'https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token';
@@ -253,13 +254,29 @@ async function ndviImage(field: Field, date: Date): Promise<string> {
 
 /* ---------- Routes ---------- */
 
-async function run(res: VercelResponse, work: () => Promise<unknown>) {
+/**
+ * Le quota Copernicus est réservé aux comptes connectés. Une réponse déjà en cache est servie sans
+ * repasser ici : elle ne coûte rien.
+ */
+async function requireAccount(req: VercelRequest) {
+  const admin = getAdmin();
+  if (!admin) throw new NdviError(503, 'Service satellite non configuré.');
+  await requireUser(req, admin);
+}
+
+async function run(req: VercelRequest, res: VercelResponse, work: () => Promise<unknown>) {
   try {
+    await requireAccount(req);
     const body = await work();
     // Les images Sentinel-2 arrivent tous les 2 à 5 jours : 12 h de cache suffisent
     res.setHeader('Cache-Control', 'public, s-maxage=43200, stale-while-revalidate=86400');
     res.status(200).json(body);
   } catch (e) {
+    res.setHeader('Cache-Control', 'no-store'); // un refus ne doit pas être servi aux suivants
+    if (e instanceof HttpError) {
+      res.status(e.status).json({ error: e.message });
+      return;
+    }
     if (e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')) {
       res.status(504).json({ error: 'Le service satellite met trop de temps à répondre. Réessayez plus tard.' });
       return;
@@ -275,7 +292,7 @@ async function run(res: VercelResponse, work: () => Promise<unknown>) {
 
 /** GET /api/v1/ndvi?poly=…&days=180 */
 export async function handleNdviSeries(req: VercelRequest, res: VercelResponse) {
-  await run(res, async () => {
+  await run(req, res, async () => {
     const field = parseField(req.query.poly);
     const days = Math.min(Math.max(Number(req.query.days) || 180, 30), 365);
     const to = new Date();
@@ -298,7 +315,7 @@ export async function handleNdviSeries(req: VercelRequest, res: VercelResponse) 
 
 /** GET /api/v1/ndvi-image?poly=…&date=AAAA-MM-JJ */
 export async function handleNdviImage(req: VercelRequest, res: VercelResponse) {
-  await run(res, async () => {
+  await run(req, res, async () => {
     const field = parseField(req.query.poly);
     const date = new Date(`${String(req.query.date ?? '')}T12:00:00Z`);
     if (Number.isNaN(date.getTime())) throw new NdviError(400, 'Date invalide (AAAA-MM-JJ).');

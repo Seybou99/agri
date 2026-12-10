@@ -4,6 +4,7 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getApiBaseUrl } from '@config/apiBase';
+import { getIdToken } from '@config/authToken';
 import { fetchWithTimeout } from '@utils/fetchTimeout';
 import type { ParcelShape } from '@models/ParcelShape';
 
@@ -39,7 +40,9 @@ const cacheKey = (shape: ParcelShape) => CACHE_PREFIX + polyParam(shape);
 async function getJson<T>(path: string): Promise<T> {
   const base = getApiBaseUrl();
   if (!base) throw new Error('Serveur non configuré.');
-  const res = await fetchWithTimeout(`${base}${path}`, undefined, 40_000);
+  const token = await getIdToken();
+  if (!token) throw new Error('Connectez-vous pour voir le suivi satellite.');
+  const res = await fetchWithTimeout(`${base}${path}`, { headers: { 'X-Firebase-Token': token } }, 40_000);
   const body = (await res.json().catch(() => ({}))) as T & { error?: string };
   if (!res.ok) throw new Error(body.error || `Erreur ${res.status}`);
   return body;

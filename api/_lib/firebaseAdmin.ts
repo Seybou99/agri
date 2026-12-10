@@ -30,7 +30,8 @@ export class HttpError extends Error {
 /** Utilisateur connecté, d'après le jeton Firebase envoyé par l'application */
 export async function requireUser(req: VercelRequest, admin: { app: App }) {
   const header = String(req.headers.authorization ?? '');
-  const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+  // « x-firebase-token » : pour les réponses mises en cache par Vercel, qui ignore le cache avec « Authorization »
+  const token = header.startsWith('Bearer ') ? header.slice(7) : String(req.headers['x-firebase-token'] ?? '');
   if (!token) throw new HttpError(401, 'Connectez-vous pour continuer.');
   try {
     return await getAuth(admin.app).verifyIdToken(token);

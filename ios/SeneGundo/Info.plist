@@ -46,7 +46,7 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>SeneGundo utilise la caméra pour photographier les plantes et identifier les maladies.</string>
+	<string>SeneGundo utilise la caméra pour photographier votre champ et identifier les maladies des plantes.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>SeneGundo a besoin de votre localisation pour analyser votre terrain agricole.</string>
 	<key>NSLocationAlwaysUsageDescription</key>

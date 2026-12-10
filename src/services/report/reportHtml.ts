@@ -41,7 +41,6 @@ export interface ReportPdfData {
   yieldText: string;
   profits: { name: string; profit: CropProfit }[];
   calendars: { name: string; phases: { phase: string; months: number[] }[] }[];
-  apiRecommendations: { culture: string; score: number }[];
   weatherNow?: { temp: number; humidity: number; windSpeed: number } | null;
   /** Rapport relu depuis le téléphone, sans Internet */
   offlineSince?: number | null;
@@ -470,11 +469,14 @@ export function buildReportHtml(d: ReportPdfData): string {
       const value = p.min === p.max ? cfa(p.min) : `${cfa(p.min)} à ${cfa(p.max)}`;
       const detail =
         p.rendement && p.prix
-          ? `<div class="muted small">${range(p.rendement, 't/ha')}${p.rendement.source ? ` (${esc(p.rendement.source)})` : ' (à confirmer)'} × ${range(p.prix, 'F CFA/kg')}${p.prix.source ? ` (${esc(p.prix.source)})` : ' (à confirmer)'}</div>`
+          ? `${range(p.rendement, 't/ha')}${p.rendement.source ? ` (${esc(p.rendement.source)})` : ' (à confirmer)'} × ${range(p.prix, 'F CFA/kg')}${p.prix.source ? ` (${esc(p.prix.source)})` : ' (à confirmer)'}`
           : '';
       const whole = (n: number) => cfa(n * d.surfaceHa);
       const total = p.min === p.max ? whole(p.min) : `${whole(p.min)} à ${whole(p.max)}`;
-      return `<tr><td><b>${esc(name)}</b>${p.verified ? '' : ' <span class="tag">à confirmer</span>'}${detail}</td><td class="num">${value}</td><td class="num">${total}</td></tr>`;
+      // Le détail du calcul a sa propre ligne, sur toute la largeur : dans la colonne il s'écrasait mot à mot
+      return `<tbody class="profit"><tr><td><b>${esc(name)}</b>${p.verified ? '' : ' <span class="tag">à confirmer</span>'}</td><td class="num">${value}</td><td class="num">${total}</td></tr>${
+        detail ? `<tr><td colspan="3" class="muted small">${detail}</td></tr>` : ''
+      }</tbody>`;
     })
     .join('');
   const economySection = section(
@@ -514,15 +516,7 @@ export function buildReportHtml(d: ReportPdfData): string {
             const v = getVerdict(c.result.score);
             return `<tr${c.chosen ? ' class="mine"' : ''}><td class="num">${i + 1}</td><td><b>${esc(c.name)}</b>${c.chosen ? ' <span class="tag">votre choix</span>' : ''}</td><td>${bar(c.result.score)}</td><td class="num">${v.percent}%</td><td class="muted">${esc(v.label)}</td></tr>`;
           })
-          .join('')}</table>
-        ${
-          d.apiRecommendations.length
-            ? `<h3>Cultures suggérées pour la zone</h3><p>${d.apiRecommendations
-                .slice(0, 8)
-                .map((r) => `${esc(r.culture)} <span class="muted">${r.score}/100</span>`)
-                .join(' · ')}</p>`
-            : ''
-        }`,
+          .join('')}</table>`,
         `Même terrain, même climat, ${d.irrigated ? 'avec' : 'sans'} irrigation.`
       )
     : '';
@@ -566,6 +560,8 @@ export function buildReportHtml(d: ReportPdfData): string {
   .grid { margin-top: 6px; }
   .grid th { text-align: left; font-size: 8.5pt; color: ${C.muted}; font-weight: 600; padding: 6px 8px; background: ${C.field}; }
   .grid td { padding: 7px 8px; border-bottom: 1px solid ${C.line}; vertical-align: middle; }
+  .profit { break-inside: avoid; }
+  .profit tr:not(:last-child) td { border-bottom: none; padding-bottom: 2px; }
   .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; }
   .links { font-size: 9pt; margin: 8px 0 0; }
   .sketch { display: block; }

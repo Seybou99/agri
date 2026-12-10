@@ -17,7 +17,7 @@
       "bundleIdentifier": "com.senegundo.app",
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "SeneGundo a besoin de votre localisation pour analyser votre terrain agricole.",
-        "NSCameraUsageDescription": "SeneGundo utilise la caméra pour diagnostiquer les maladies des plantes.",
+        "NSCameraUsageDescription": "SeneGundo utilise la caméra pour photographier votre champ et diagnostiquer les maladies des plantes.",
         "NSPhotoLibraryUsageDescription": "SeneGundo accède à vos photos pour le diagnostic des plantes et la marketplace.",
         "CFBundleURLTypes": [
           {

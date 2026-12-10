@@ -96,5 +96,126 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow write: if false;
     }
+
+    // ─── Exploitations agricoles (partagées entre mobile et web) ───
+    // Le rôle dans l'exploitation (members) est distinct du rôle de la place de marché (users).
+
+    function farm(farmId) {
+      return /databases/$(database)/documents/farms/$(farmId);
+    }
+
+    function isFarmOwner(farmId) {
+      return isSignedIn() && get(farm(farmId)).data.ownerId == request.auth.uid;
+    }
+
+    function membership(farmId) {
+      return /databases/$(database)/documents/farms/$(farmId)/members/$(request.auth.uid);
+    }
+
+    function isMember(farmId) {
+      return isSignedIn() && exists(membership(farmId));
+    }
+
+    // L'opérateur consulte les parcelles, il ne les modifie pas
+    function canEditParcels(farmId) {
+      return isMember(farmId) && get(membership(farmId)).data.role in ['proprietaire', 'agronome'];
+    }
+
+    function isShortText(d, field, max) {
+      return d.get(field, '') is string && d.get(field, '').size() <= max;
+    }
+
+    function validFarm(d) {
+      return d.keys().hasOnly(['name', 'region', 'commune', 'ownerId', 'createdAt', 'updatedAt'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 80
+        && isShortText(d, 'region', 80) && isShortText(d, 'commune', 80)
+        && d.updatedAt == request.time;
+    }
+
+    // Contour d'au moins 3 points, ou à défaut le seul point du diagnostic
+    function validOutline(d) {
+      return d.polygon is list && d.polygon.size() <= 300
+        && (d.polygon.size() >= 3 || (d.polygon.size() == 0 && d.get('center', null) is map));
+    }
+
+    function validParcel(d) {
+      return d.keys().hasOnly(['name', 'locality', 'crop', 'variety', 'areaHa', 'irrigated', 'polygon', 'center',
+          'plan', 'utmZone', 'soil', 'notes', 'archivedOn', 'source', 'createdBy', 'createdAt', 'updatedAt'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 80
+        && d.areaHa is number && d.areaHa > 0 && d.areaHa <= 10000
+        && d.irrigated is bool
+        && validOutline(d)
+        && d.get('plan', []) is list && d.get('plan', []).size() <= 300
+        && d.get('utmZone', 29) in [29, 30]
+        && isShortText(d, 'locality', 120) && isShortText(d, 'crop', 40) && isShortText(d, 'variety', 80)
+        && isShortText(d, 'notes', 2000) && isShortText(d, 'archivedOn', 10)
+        && d.get('source', 'web') in ['web', 'mobile']
+        && d.updatedAt == request.time;
+    }
+
+    function isNewByMe(d) {
+      return d.createdBy == request.auth.uid && d.createdAt == request.time;
+    }
+
+    function keepsOrigin() {
+      return request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt;
+    }
+
+    match /farms/{farmId} {
+      allow read: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isMember(farmId));
+      // Une exploitation par compte, sous son identifiant : personne ne peut réserver celle d'un autre
+      allow create: if isSignedIn() && farmId == request.auth.uid
+        && validFarm(request.resource.data)
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if isSignedIn() && resource.data.ownerId == request.auth.uid
+        && validFarm(request.resource.data)
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if false;
+
+      // Seule la fiche du propriétaire se crée depuis l'app ; les invitations passeront par le serveur
+      match /members/{memberId} {
+        allow read: if isSignedIn() && (memberId == request.auth.uid || isFarmOwner(farmId));
+        allow create: if isSignedIn() && memberId == request.auth.uid
+          && request.resource.data.keys().hasOnly(['uid', 'role', 'addedAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.role == 'proprietaire'
+          && request.resource.data.addedAt == request.time
+          && getAfter(farm(farmId)).data.ownerId == request.auth.uid;
+        allow update, delete: if false;
+      }
+
+      // Travaux, magasin, coûts, journal… du site : un document par élément.
+      // Ils contiennent des montants : l'opérateur n'y a pas accès (à découper avant de lui ouvrir les travaux).
+      match /records/{recordId} {
+        allow read: if canEditParcels(farmId);
+        allow create, update: if canEditParcels(farmId)
+          && request.resource.data.keys().hasOnly(['list', 'json', 'updatedBy', 'updatedAt'])
+          && request.resource.data.list is string && request.resource.data.list.size() <= 30
+          && request.resource.data.json is string && request.resource.data.json.size() <= 500000
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if canEditParcels(farmId);
+      }
+
+      match /parcels/{parcelId} {
+        allow read: if isMember(farmId);
+        allow create: if canEditParcels(farmId) && validParcel(request.resource.data)
+          && isNewByMe(request.resource.data);
+        allow update: if canEditParcels(farmId) && validParcel(request.resource.data) && keepsOrigin();
+        allow delete: if isFarmOwner(farmId);
+
+        match /reports/{reportId} {
+          allow read: if isMember(farmId);
+          allow create: if canEditParcels(farmId) && isNewByMe(request.resource.data)
+            && request.resource.data.updatedAt == request.time;
+          allow update: if canEditParcels(farmId) && keepsOrigin()
+            && request.resource.data.updatedAt == request.time;
+          allow delete: if canEditParcels(farmId);
+        }
+      }
+    }
   }
 }

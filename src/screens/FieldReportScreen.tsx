@@ -14,6 +14,8 @@ import {
   ParcelShapeSketch,
   NdviCard,
   SowingCard,
+  ParcelPhotos,
+  CloudParcelCard,
 } from '@components/fieldReport';
 import { AnalysisSection } from '@components/fieldReport/AnalysisSection';
 import { CalendarGuideSection } from '@components/fieldReport/CalendarGuideSection';
@@ -33,6 +35,8 @@ import { useRecommendationsFromApi } from '../hooks/useRecommendationsFromApi';
 import { getCropProfit, formatCfa } from '@/data/rentabiliteMali';
 import { useAgroData } from '../hooks/useAgroData';
 import { triggerHaptic } from '@utils/haptics';
+import { getParcelStableKey } from '@utils/parcelSeason';
+import { cloudParcelId } from '@services/cloud/parcelQueue';
 import { getVerdict } from '@utils/verdict';
 import * as Print from 'expo-print';
 import { buildReportHtml } from '@services/report/reportHtml';
@@ -220,9 +224,6 @@ export const FieldReportScreen: React.FC = () => {
     });
   }, [params?.parcelId]);
 
-  const displayRecommendations =
-    apiRecommendations.length > 0 ? apiRecommendations : fromCache ? cachedRecommendations : [];
-
   const parcel = useMemo(() => {
     if (!params?.parcelId && !crops.length) return MOCK_PARCEL_DEFAULT;
     const names = crops.map(cropName);
@@ -357,7 +358,6 @@ export const FieldReportScreen: React.FC = () => {
             ? [{ name: culture.nom, phases: culture.etapes.map((e) => ({ phase: e.phase, months: phaseMonths(e.debut, e.fin) })) }]
             : [];
         }),
-        apiRecommendations: displayRecommendations.map((r) => ({ culture: r.culture, score: r.score })),
         weatherNow: agroData.available ? agroData.weather : null,
         offlineSince: fromCache ? cachedAt : null,
       });
@@ -406,7 +406,6 @@ export const FieldReportScreen: React.FC = () => {
     soil,
     climate,
     yieldData,
-    displayRecommendations,
     agroData.available,
     agroData.weather,
     fromCache,
@@ -452,6 +451,40 @@ export const FieldReportScreen: React.FC = () => {
     { label: 'Température', value: kpi('temp') },
     { label: 'Humidité', value: kpi('moisture') },
   ];
+
+  // Fiche envoyée si l'agriculteur le demande : un sol par défaut n'est pas une mesure, on ne l'envoie pas
+  const areaHa = parcelShape?.areaHa ?? params?.surface;
+  const onlineItem =
+    lat != null && lng != null && params?.parcelId && soil && climate && areaHa && areaHa > 0 && areaHa <= 10000
+      ? {
+          parcelId: cloudParcelId(parcelShape?.corners ?? [], getParcelStableKey(lat, lng, params.locationName)),
+          parcel: {
+            name: (params.locationName ?? 'Ma parcelle').slice(0, 80),
+            locality: (params.locationName ?? '').slice(0, 120),
+            crop: crops[0] ?? '',
+            areaHa,
+            irrigated,
+            polygon: parcelShape?.corners.map(({ lat: a, lng: b }) => ({ lat: a, lng: b })) ?? [],
+            center: { lat, lng },
+            ...(parcelShape?.plan ? { plan: parcelShape.plan.map(({ x, y }) => ({ x, y })) } : {}),
+            ...(parcelShape?.utmZone ? { utmZone: parcelShape.utmZone } : {}),
+            ...(isDefaultSoilData(soil)
+              ? {}
+              : { soil: { texture: soil.texture, ph: soil.ph, organicMatter: null } }), // le mobile mesure le carbone, pas la matière organique
+          },
+          report: {
+            id: params.parcelId,
+            data: {
+              locationName: params.locationName ?? 'Ma parcelle',
+              crops,
+              ...(idealCrops[0] ? { topCrop: idealCrops[0].key, aptitudeScore: idealCrops[0].result.score } : {}),
+              ...(isDefaultClimateData(climate)
+                ? {}
+                : { annualRainfall: climate.annualRainfall, averageTemperature: climate.averageTemperature }),
+            },
+          },
+        }
+      : null;
 
   const renderRows = (rows: { label: string; value: string }[]) => (
     <View style={styles.card}>
@@ -604,6 +637,24 @@ export const FieldReportScreen: React.FC = () => {
               )}
             </View>
 
+            {lat != null && lng != null && (
+              <>
+                <Text style={styles.sectionTitle}>Mes photos du champ</Text>
+                <View style={styles.card}>
+                  <ParcelPhotos parcelKey={getParcelStableKey(lat, lng, params?.locationName)} />
+                </View>
+              </>
+            )}
+
+            {onlineItem && (
+              <>
+                <Text style={styles.sectionTitle}>Mon exploitation en ligne</Text>
+                <View style={styles.card}>
+                  <CloudParcelCard item={onlineItem} ready={!loading && idealCrops.length > 0} />
+                </View>
+              </>
+            )}
+
             <Button
               title={showDetails ? 'Masquer le détail' : 'Voir le détail du sol'}
               variant="outline"
@@ -627,16 +678,6 @@ export const FieldReportScreen: React.FC = () => {
                   </>
                 )}
 
-                {displayRecommendations.length > 0 && (
-                  <>
-                    <Text style={styles.sectionTitle}>Cultures recommandées</Text>
-                    {renderRows(
-                      displayRecommendations
-                        .slice(0, 5)
-                        .map((r) => ({ label: r.culture, value: `${r.score}/100` }))
-                    )}
-                  </>
-                )}
 
                 {crops.some((id) => getCropProfit(id)) && (
                   <>
