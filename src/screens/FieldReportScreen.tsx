@@ -29,6 +29,8 @@ import { persistReportOffline } from '@services/persistReportOffline';
 import { loadOfflineReport } from '@services/offlineReportCache';
 import { useDiagnosticReport } from '@hooks/useDiagnosticReport';
 import type { ApiRecommendationRow } from '@models/ParcelHistory';
+import { OutOfZoneReport } from '@screens/OutOfZoneReport';
+import { isCovered } from '@utils/coverage';
 import { isDefaultSoilData, type SoilData } from '@services/agronomy/soilService';
 import { isDefaultClimateData } from '@services/agronomy/climateService';
 import { useRecommendationsFromApi } from '../hooks/useRecommendationsFromApi';
@@ -188,6 +190,15 @@ function buildGrowthFromClimate(climate: { monthlyRainfall: number[] } | null, p
 }
 
 export const FieldReportScreen: React.FC = () => {
+  const params = useRoute().params as FieldReportParams | undefined;
+  // Hors zone, rien du rapport malien n'est calculé, enregistré ni envoyé
+  if (params?.lat != null && params.lng != null && !isCovered(params.lat, params.lng)) {
+    return <OutOfZoneReport lat={params.lat} lng={params.lng} locationName={params.locationName} />;
+  }
+  return <FieldReport />;
+};
+
+const FieldReport: React.FC = () => {
   const navigation = useNavigation<AppNavigationProp>();
   const route = useRoute();
   const params = route.params as FieldReportParams | undefined;

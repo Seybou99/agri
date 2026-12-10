@@ -24,6 +24,7 @@ import {
 import { openAcademyDocument } from '@utils/documentBase64';
 import type { AcademyGuide } from '@models/AcademyGuide';
 import { colors, spacing, typography } from '@theme';
+import { SHOW_PRICES } from '@utils/price';
 
 type Route = RouteProp<{ AcademyGuideDetail: { guideId: string } }, 'AcademyGuideDetail'>;
 
@@ -175,9 +176,9 @@ export const AcademyGuideDetailScreen: React.FC = () => {
 
         {guide.isFree ? (
           <Text style={styles.priceFree}>Gratuit</Text>
-        ) : (
+        ) : SHOW_PRICES ? (
           <Text style={styles.price}>{formatPrice(guide.price)}</Text>
-        )}
+        ) : null}
 
         <Text style={styles.sectionTitle}>Description</Text>
         <Text style={styles.body}>{guide.description}</Text>
@@ -202,7 +203,9 @@ export const AcademyGuideDetailScreen: React.FC = () => {
               loading={loadingFile}
               fullWidth
             />
-          ) : guide.isFree ? null : (
+          ) : guide.isFree ? null : !SHOW_PRICES ? (
+            <Text style={styles.body}>Ce guide n’est pas encore disponible dans cette version.</Text>
+          ) : (
             <Button
               title={`Acheter · ${formatPrice(guide.price)}`}
               onPress={handlePurchase}

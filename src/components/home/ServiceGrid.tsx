@@ -71,7 +71,7 @@ export const ServiceGrid: React.FC = () => {
     {
       id: 'diagnostic',
       title: 'Diagnostic',
-      subtitle: 'À partir de 5 000 FCFA',
+      subtitle: 'Sol, climat et cultures',
       backgroundColor: colors.primaryDark,
       titleColor: colors.white,
       subtitleColor: 'rgba(255,255,255,0.85)',

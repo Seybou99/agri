@@ -28,6 +28,7 @@ import {
 import { pickAcademyDocument, type PickedDocument } from '@utils/documentBase64';
 import type { AcademyDomain } from '@models/AcademyGuide';
 import { colors, spacing, typography } from '@theme';
+import { SHOW_PRICES } from '@utils/price';
 
 export const CreateAcademyGuideScreen: React.FC = () => {
   const navigation = useNavigation<AppNavigationProp>();
@@ -186,31 +187,35 @@ export const CreateAcademyGuideScreen: React.FC = () => {
             placeholder="riz, semis, Mali"
           />
 
-          <View style={styles.switchRow}>
-            <View style={styles.switchText}>
-              <Text style={styles.switchLabel}>Guide gratuit</Text>
-              <Text style={styles.switchHint}>
-                {isFree
-                  ? 'Téléchargement libre pour tous'
-                  : 'Les acheteurs paient pour accéder au fichier'}
-              </Text>
-            </View>
-            <Switch
-              value={isFree}
-              onValueChange={setIsFree}
-              trackColor={{ false: colors.gray[300], true: colors.primaryLight }}
-              thumbColor={isFree ? colors.primaryDark : colors.gray[100]}
-            />
-          </View>
+          {SHOW_PRICES && (
+            <>
+              <View style={styles.switchRow}>
+                <View style={styles.switchText}>
+                  <Text style={styles.switchLabel}>Guide gratuit</Text>
+                  <Text style={styles.switchHint}>
+                    {isFree
+                      ? 'Téléchargement libre pour tous'
+                      : 'Les acheteurs paient pour accéder au fichier'}
+                  </Text>
+                </View>
+                <Switch
+                  value={isFree}
+                  onValueChange={setIsFree}
+                  trackColor={{ false: colors.gray[300], true: colors.primaryLight }}
+                  thumbColor={isFree ? colors.primaryDark : colors.gray[100]}
+                />
+              </View>
 
-          {!isFree && (
-            <AuthTextField
-              label="Prix (FCFA) *"
-              value={price}
-              onChangeText={setPrice}
-              placeholder="5000"
-              keyboardType="numeric"
-            />
+              {!isFree && (
+                <AuthTextField
+                  label="Prix (FCFA) *"
+                  value={price}
+                  onChangeText={setPrice}
+                  placeholder="5000"
+                  keyboardType="numeric"
+                />
+              )}
+            </>
           )}
 
           <Button title="Publier le guide" onPress={handleSubmit} loading={loading} fullWidth />

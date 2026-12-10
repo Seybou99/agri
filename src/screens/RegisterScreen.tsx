@@ -1,5 +1,6 @@
 import React, { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Alert, Linking } from 'react-native';
+import { PRIVACY_URL } from '@services/account';
 import { useNavigation } from '@react-navigation/native';
 import type { AppNavigationProp } from '@navigation/AppNavigator';
 import { useAuth } from '@hooks/useAuth';
@@ -139,6 +140,10 @@ export const RegisterScreen: React.FC = () => {
 
       <Button title="S'inscrire" onPress={handleRegister} loading={loading} fullWidth />
 
+      <Text style={styles.privacy} onPress={() => Linking.openURL(PRIVACY_URL)} accessibilityRole="link">
+        En créant un compte, vous acceptez notre politique de confidentialité.
+      </Text>
+
       <View style={styles.dividerRow}>
         <View style={styles.dividerLine} />
         <Text style={styles.dividerText}>ou</Text>
@@ -155,6 +160,7 @@ export const RegisterScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
+  privacy: { marginTop: spacing.sm, textAlign: 'center', fontSize: typography.caption.fontSize, color: colors.text.secondary, textDecorationLine: 'underline' },
   configHint: {
     fontSize: typography.body.fontSize,
     color: colors.text.secondary,

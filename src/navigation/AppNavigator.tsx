@@ -25,6 +25,7 @@ import { MarketplaceMySalesScreen } from '@screens/MarketplaceMySalesScreen';
 import { PlantDiseaseScreen } from '@screens/PlantDiseaseScreen';
 import { ParcelHistoryScreen } from '@screens/ParcelHistoryScreen';
 import { SettingsScreen } from '@screens/SettingsScreen';
+import { DeleteAccountScreen } from '@screens/DeleteAccountScreen';
 
 /** Params pour navigation imbriquée vers un onglet (ex. Marketplace avec filtre). */
 export type MainTabsParams =
@@ -65,6 +66,7 @@ export type RootStackParamList = {
   PlantDisease: undefined;
   ParcelHistory: undefined;
   Settings: undefined;
+  DeleteAccount: undefined;
   WeatherHome: { lat?: number; lng?: number; locationName?: string };
   Next7Days: { lat?: number; lng?: number; locationName?: string };
   Forecast: { lat?: number; lng?: number; locationName?: string };
@@ -103,6 +105,7 @@ export const AppNavigator: React.FC = () => {
         <Stack.Screen name="PlantDisease" component={PlantDiseaseScreen} />
         <Stack.Screen name="ParcelHistory" component={ParcelHistoryScreen} />
         <Stack.Screen name="Settings" component={SettingsScreen} />
+        <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} />
         <Stack.Screen name="WeatherHome" component={WeatherHomeScreen} />
         <Stack.Screen name="Next7Days" component={Next7DaysScreen} />
         <Stack.Screen name="Forecast" component={ForecastScreen} />

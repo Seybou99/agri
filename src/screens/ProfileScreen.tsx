@@ -53,7 +53,7 @@ export const ProfileScreen: React.FC = () => {
   const { myPurchases: academyPurchases, mySales: academySales } = useAcademy();
   const { myPurchases: marketPurchases, mySales: marketSales } = useMarketplace();
   const isSeller = canSellOnMarketplace(userProfile?.role);
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
 
   const back = navigation.canGoBack() ? (
     <PressableScale style={styles.back} onPress={() => navigation.goBack()} accessibilityLabel="Retour">
@@ -185,12 +185,17 @@ export const ProfileScreen: React.FC = () => {
             <Text style={styles.signOutText}>{t.profile.signOut}</Text>
           </PressableScale>
         </Group>
+
+        <PressableScale style={styles.signOut} scaleTo={0.98} onPress={() => navigation.navigate('DeleteAccount')}>
+          <Text style={styles.deleteText}>{lang === 'en' ? 'Delete my account' : 'Supprimer mon compte'}</Text>
+        </PressableScale>
       </ScrollView>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
+  deleteText: { fontSize: 14, color: colors.text.secondary, textDecorationLine: 'underline' },
   container: { flex: 1, backgroundColor: colors.background },
   content: { paddingHorizontal: spacing.md, paddingBottom: spacing.xxl },
   flex: { flex: 1 },

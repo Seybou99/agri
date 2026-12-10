@@ -13,6 +13,8 @@ import { useLanguage } from '@contexts/LanguageContext';
 import { LANGUAGES, type LanguageCode } from '../i18n';
 import { clearTemporaryData } from '@services/clearTemporaryData';
 
+import { PRIVACY_URL } from '@services/account';
+
 const SUPPORT_EMAIL = 'support@senegundo.com';
 
 const Group: React.FC<{ label?: string; footer?: string; children: React.ReactNode }> = ({
@@ -132,6 +134,17 @@ export const SettingsScreen: React.FC = () => {
               {SUPPORT_EMAIL}
             </Text>
             <Icon name="chevron" size={18} color={colors.gray[500]} />
+          </PressableScale>
+          <PressableScale
+            style={[styles.row, styles.rowDivider]}
+            scaleTo={0.99}
+            onPress={() => Linking.openURL(PRIVACY_URL)}
+            accessibilityRole="link"
+          >
+            <Text style={styles.rowTitle}>{lang === 'en' ? 'Privacy policy' : 'Politique de confidentialité'}</Text>
+            <View style={styles.check}>
+              <Icon name="chevron" size={18} color={colors.gray[500]} />
+            </View>
           </PressableScale>
         </Group>
       </ScrollView>

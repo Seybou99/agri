@@ -14,6 +14,7 @@ import type { AppNavigationProp } from '@navigation/AppNavigator';
 import { useAcademy } from '@contexts/AcademyContext';
 import type { AcademyOrder } from '@models/AcademyGuide';
 import { colors, spacing, typography } from '@theme';
+import { SHOW_PRICES } from '@utils/price';
 
 export const AcademyMyPurchasesScreen: React.FC = () => {
   const navigation = useNavigation<AppNavigationProp>();
@@ -42,7 +43,7 @@ export const AcademyMyPurchasesScreen: React.FC = () => {
     >
       <Text style={styles.cardTitle}>{item.guideTitle}</Text>
       <Text style={styles.cardMeta}>
-        {item.isFree ? 'Gratuit' : formatPrice(item.amount)} · {formatDate(item.createdAt)} {item.status === 'pending' ? '· Paiement en attente' : ''}
+        {item.isFree ? 'Gratuit · ' : SHOW_PRICES ? `${formatPrice(item.amount)} · ` : ''}{formatDate(item.createdAt)} {item.status === 'pending' ? '· Paiement en attente' : ''}
       </Text>
       <Text style={styles.cardSeller}>Par {item.sellerDisplayName}</Text>
     </TouchableOpacity>

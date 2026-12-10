@@ -8,6 +8,7 @@ import {
   ACADEMY_FILE_TYPE_ICONS,
 } from '@constants/academy';
 import { colors, spacing, typography } from '@theme';
+import { SHOW_PRICES } from '@utils/price';
 
 interface GuideCardProps {
   guide: AcademyGuide;
@@ -46,8 +47,10 @@ export const GuideCard: React.FC<GuideCardProps> = ({ guide }) => {
             <View style={styles.freeBadge}>
               <Text style={styles.freeText}>Gratuit</Text>
             </View>
-          ) : (
+          ) : SHOW_PRICES ? (
             <Text style={styles.price}>{formatPrice(guide.price)}</Text>
+          ) : (
+            <Text style={styles.author}>Bientôt disponible</Text>
           )}
         </View>
       </View>

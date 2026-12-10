@@ -2,7 +2,8 @@
  * Handler unique pour rester sous la limite de 12 fonctions (plan Hobby Vercel).
  * Routes : GET /api/v1/cultures, GET /api/v1/cultures/:id, GET /api/v1/calendar,
  *         GET /api/v1/profitability, GET /api/v1/icons, POST /api/v1/recommendations,
- *         POST /api/v1/plantnet/diseases, POST /api/v1/orders, POST /api/v1/academy-orders.
+ *         POST /api/v1/plantnet/diseases, POST /api/v1/orders, POST /api/v1/academy-orders,
+ *         POST /api/v1/account/delete.
  */
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
@@ -17,6 +18,7 @@ import {
 } from '../_data/cultures';
 import { handlePlantDiseaseIdentify } from '../_lib/plantDiseaseIdentify';
 import { handleAcademyOrder, handleMarketplaceOrder } from '../_lib/orders';
+import { handleDeleteAccount } from '../_lib/account';
 import { handleNdviImage, handleNdviSeries } from '../_lib/ndvi';
 
 function simpleScore(
@@ -61,6 +63,11 @@ export default async function handler(
     .split('/')
     .filter(Boolean);
   const [segment, segment2] = slug;
+
+  // POST /api/v1/account/delete
+  if (segment === 'account' && segment2 === 'delete' && req.method === 'POST') {
+    return handleDeleteAccount(req, res);
+  }
 
   // GET /api/v1/cultures (liste)
   if (segment === 'cultures' && segment2 === undefined && req.method === 'GET') {

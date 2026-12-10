@@ -35,7 +35,10 @@ export async function requireUser(req: VercelRequest, admin: { app: App }) {
   if (!token) throw new HttpError(401, 'Connectez-vous pour continuer.');
   try {
     return await getAuth(admin.app).verifyIdToken(token);
-  } catch {
+  } catch (e) {
+    // La raison (projet différent, jeton périmé…) reste dans les journaux, sans le jeton lui-même
+    const { code, message } = e as { code?: string; message?: string };
+    console.warn('Jeton refusé :', code, message);
     throw new HttpError(401, 'Session expirée : reconnectez-vous.');
   }
 }

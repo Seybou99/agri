@@ -1,6 +1,6 @@
 // Écran de sélection du terrain — OpenStreetMap (WebView) + 4 modes de localisation
 
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -28,11 +28,9 @@ import { xyToLatLng, type UtmZone } from '@utils/utmToLatLng';
 import type { ParcelShape } from '@models/ParcelShape';
 import { parcelFromCorners, parseCoordinate, splitPastedPair, toHectares } from '@utils/parcelGeometry';
 import { triggerHaptic } from '@utils/haptics';
+import { isCovered } from '@utils/coverage';
 
 type CoordMode = 'gps' | 'xy';
-
-/** Le Mali tient dans ce rectangle : sert à repérer une mauvaise zone UTM */
-const inMali = (lat: number, lng: number) => lat > 10 && lat < 25.5 && lng > -12.5 && lng < 4.5;
 
 const MALI_LAT = 12.6392;
 const MALI_LNG = -8.0029;
@@ -140,6 +138,12 @@ const buildMapHtml = (lat: number, lng: number, zoom: number) => `
       setMarker(e.latlng.lat, e.latlng.lng);
     });
     window.goToLocation = function(lat, lng) { map.setView([lat,lng],13); setMarker(lat,lng); };
+    // Ouverture sur la position de l'utilisateur, sauf s'il a déjà touché ou déplacé la carte
+    var touched = false;
+    map.getContainer().addEventListener('touchstart', function () { touched = true; });
+    window.centerOnUser = function (lat, lng) {
+      if (!touched && !marker && !parcelLayer && map.getZoom() === ${zoom}) map.setView([lat,lng],12);
+    };
   </script>
 </body>
 </html>
@@ -254,6 +258,29 @@ export const DiagnosticMapScreen: React.FC = () => {
       setLoadingPos(false);
     }
   }, [moveMapTo, clearParcel]);
+
+  // La carte s'ouvre là où se trouve l'utilisateur ; sans autorisation ou sans position, sur le Mali
+  useEffect(() => {
+    if (!mapReady) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status !== 'granted') return;
+        const loc =
+          (await Location.getLastKnownPositionAsync()) ??
+          (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low }));
+        if (cancelled) return;
+        const { latitude, longitude } = loc.coords;
+        webViewRef.current?.injectJavaScript(`window.centerOnUser(${latitude},${longitude}); true;`);
+      } catch {
+        // Position introuvable : la carte reste sur le Mali
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [mapReady]);
 
   const searchPlace = useCallback(async () => {
     const q = searchQuery.trim();
@@ -372,7 +399,7 @@ export const DiagnosticMapScreen: React.FC = () => {
       Alert.alert('Une borne de plus', 'Avec 2 bornes, le champ ne peut pas être tracé. Ajoutez au moins une 3e borne, ou n’en gardez qu’une.');
       return;
     }
-    const outOfMali = (p: { lat: number; lng: number }) => !inMali(p.lat, p.lng);
+    const outOfMali = (p: { lat: number; lng: number }) => !isCovered(p.lat, p.lng);
     const wrongZone = () =>
       Alert.alert(
         'Hors du Mali',
@@ -434,7 +461,8 @@ export const DiagnosticMapScreen: React.FC = () => {
       return;
     }
     triggerHaptic();
-    getRootStack()?.navigate('DiagnosticConfig', {
+    // Hors zone, pas de choix de cultures maliennes : directement la page météo et photos
+    getRootStack()?.navigate(isCovered(marker.lat, marker.lng) ? 'DiagnosticConfig' : 'FieldReport', {
       lat: marker.lat,
       lng: marker.lng,
       locationName: placeName,
@@ -524,7 +552,9 @@ export const DiagnosticMapScreen: React.FC = () => {
         >
           <Text style={styles.title}>Où est votre champ ?</Text>
           <Text style={styles.help}>
-            {parcel
+            {marker && !isCovered(marker.lat, marker.lng)
+              ? 'Zone pas encore couverte : météo et photos seulement, sans analyse du sol ni conseils.'
+              : parcel
               ? `Champ de ${String(parcel.areaHa).replace('.', ',')} ha tracé avec ${parcel.count} bornes · repère au centre`
               : marker
                 ? `Repère posé : ${placeName ?? `${marker.lat.toFixed(4)}, ${marker.lng.toFixed(4)}`}`
